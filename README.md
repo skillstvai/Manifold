@@ -1,5 +1,7 @@
 # Manifold
 
+<p align="center"><img src="assets/manifold-icon.png" alt="The Manifold icon" width="160"></p>
+
 A second brain on Microsoft 365: context, memory and retrieval. Curated Markdown pages in a synced SharePoint or OneDrive library, an inbox any AI surface can write to, a nightly merge that folds the inbox into the pages, and a small MCP server so Claude Code can search and add to it.
 
 - **The pattern:** [docs/pattern.md](docs/pattern.md)
@@ -16,6 +18,7 @@ Your work arrives the same way, as many small local pieces: a meeting note, an e
 
 ## What is in here
 
+- `assets/` - the Manifold icon.
 - `bin/` - the code: the nightly merge, the MCP server, the inbox and page formats, the `.docx` mirror, merge undo, the doctor, and the optional adapters.
 - `docs/` - the pattern and the setup guide.
 - `examples/` - a starting config and a small invented library to try it on, an example catalog and the recall check's example.
