@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Entry point for the scan. See tools/manifold_scan.py."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from manifold_scan import main  # noqa: E402
+
+sys.exit(main())

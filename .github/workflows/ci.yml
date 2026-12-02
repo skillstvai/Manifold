@@ -1,0 +1,102 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Use the deny list when one is supplied as a secret
+        env:
+          DENY: ${{ secrets.MANIFOLD_DENY_LIST }}
+        run: |
+          if [ -n "$DENY" ]; then
+            printf '%s\n' "$DENY" > "$RUNNER_TEMP/deny.txt"
+            echo "MANIFOLD_DENY_LIST=$RUNNER_TEMP/deny.txt" >> "$GITHUB_ENV"
+          fi
+      - name: Scan the tree and the full history
+        run: python tools/scan-before-push
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: The pre-push hook runs the scan on this platform
+        shell: bash
+        run: sh tools/hooks/pre-push
+      - name: Show the lock tests by name
+        if: always()
+        run: python -m pytest -v tests/test_lock.py
+  claude:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      HAVE_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Manifold's runtime requirements (tzdata on Windows)
+        run: python -m pip install -r requirements.txt
+      - name: Install the real Claude Code, pinned to the version this check was written against
+        run: npm install -g @anthropic-ai/claude-code@2.1.331
+      - name: Call the real claude the way the summarizer does, and register the MCP server (no sign-in)
+        shell: bash
+        run: >
+          python tools/check_claude.py
+          --claude-bin "$(npm root -g)/@anthropic-ai/claude-code/bin/claude.exe"
+          --expect-forms "${{ matrix.os == 'windows-latest' && '.cmd,.exe' || '.exe' }}"
+      - name: One real summary, only when the host has supplied a key as a secret
+        if: env.HAVE_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python tools/check_claude.py --signed-in
+  cleanroom:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install only what a running instance needs
+        run: python -m pip install -r requirements.txt
+      - name: Clean-room run on a blank home folder
+        run: python tools/cleanroom.py
+  recipes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - name: A real Linux distribution under WSL, for the WSL recipe
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4   # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+      - name: Register, run and remove the scheduled tasks, native and WSL
+        run: python tools/check_recipes.py --wsl-distro Ubuntu-24.04

@@ -1,0 +1,12 @@
+{
+ "customers": {
+  "Contoso Ltd": {
+   "account_ids": ["acct-contoso"],
+   "account_names": ["Contoso Ltd"],
+   "domains": ["contoso.example"],
+   "aliases": [],
+   "projects": {"Discovery": "opp-1001"}
+  }
+ },
+ "entities": {}
+}

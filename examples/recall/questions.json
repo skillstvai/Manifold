@@ -1,0 +1,124 @@
+{
+ "questions": [
+  {
+   "id": "k01",
+   "kind": "keyword",
+   "question": "phased rollout department permissions",
+   "page": "patterns/phased-rollout.md"
+  },
+  {
+   "id": "p01",
+   "kind": "paraphrase",
+   "question": "How do we sequence a gradual launch across teams?",
+   "page": "patterns/phased-rollout.md"
+  },
+  {
+   "id": "k02",
+   "kind": "keyword",
+   "question": "finance cutover quarter close",
+   "page": "notes/Contoso Ltd/2026-01-12 Finance cutover.md"
+  },
+  {
+   "id": "p02",
+   "kind": "paraphrase",
+   "question": "When does accounting switch systems relative to period end?",
+   "page": "notes/Contoso Ltd/2026-01-12 Finance cutover.md"
+  },
+  {
+   "id": "k03",
+   "kind": "keyword",
+   "question": "Jordan Lee IT director",
+   "page": "people/jordan-lee.md"
+  },
+  {
+   "id": "p03",
+   "kind": "paraphrase",
+   "question": "Who champions the project on the client side?",
+   "page": "people/jordan-lee.md"
+  },
+  {
+   "id": "k04",
+   "kind": "keyword",
+   "question": "Contoso retailer stores seats",
+   "page": "customers/Contoso Ltd/customer.md"
+  },
+  {
+   "id": "p04",
+   "kind": "paraphrase",
+   "question": "How big is the user base of that shop chain?",
+   "page": "customers/Contoso Ltd/customer.md"
+  },
+  {
+   "id": "k05",
+   "kind": "keyword",
+   "question": "Fabrikam manufacturer plants production peak",
+   "page": "customers/Fabrikam Inc/customer.md"
+  },
+  {
+   "id": "p05",
+   "kind": "paraphrase",
+   "question": "Which months are frozen for the factory owner?",
+   "page": "customers/Fabrikam Inc/customer.md"
+  },
+  {
+   "id": "k06",
+   "kind": "keyword",
+   "question": "intranet SharePoint news policies",
+   "page": "customers/Contoso Ltd/engagements/intranet-refresh.md"
+  },
+  {
+   "id": "p06",
+   "kind": "paraphrase",
+   "question": "What gets migrated early in the employee portal work?",
+   "page": "customers/Contoso Ltd/engagements/intranet-refresh.md"
+  },
+  {
+   "id": "k07",
+   "kind": "keyword",
+   "question": "permission cleanup groups external sharing",
+   "page": "patterns/permission-cleanup.md"
+  },
+  {
+   "id": "p07",
+   "kind": "paraphrase",
+   "question": "How do we tidy who can see what ahead of a move?",
+   "page": "patterns/permission-cleanup.md"
+  },
+  {
+   "id": "k08",
+   "kind": "keyword",
+   "question": "budget approved steering group",
+   "page": "notes/Fabrikam Inc/2026-02-03 Budget approved.md"
+  },
+  {
+   "id": "p08",
+   "kind": "paraphrase",
+   "question": "How much money did the committee release at the start?",
+   "page": "notes/Fabrikam Inc/2026-02-03 Budget approved.md"
+  },
+  {
+   "id": "k09",
+   "kind": "keyword",
+   "question": "Riley Chen operations lead plant network",
+   "page": "people/riley-chen.md"
+  },
+  {
+   "id": "p09",
+   "kind": "paraphrase",
+   "question": "Which person runs infrastructure at the factory?",
+   "page": "people/riley-chen.md"
+  },
+  {
+   "id": "k10",
+   "kind": "keyword",
+   "question": "weekly status call Tuesdays",
+   "page": "notes/_general/2026-01-20 Meeting cadence.md"
+  },
+  {
+   "id": "p10",
+   "kind": "paraphrase",
+   "question": "How often do we sync and for how long?",
+   "page": "notes/_general/2026-01-20 Meeting cadence.md"
+  }
+ ]
+}

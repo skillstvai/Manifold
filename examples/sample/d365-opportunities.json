@@ -1,0 +1,15 @@
+{
+ "opportunities": [
+  {
+   "opportunity_id": "opp-1001",
+   "name": "Contoso Discovery",
+   "account_id": "acct-contoso",
+   "account_name": "Contoso Ltd",
+   "state": "Open",
+   "stage": "Propose",
+   "close_date": "2026-03-31",
+   "estimated_value": 48000,
+   "owner_role": "architect"
+  }
+ ]
+}
