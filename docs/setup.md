@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a library that merges its inbox every night and a Claude Code that can search it. Read [pattern.md](pattern.md) first if you want the idea before the steps.
 
-How commands are written here: each command is on its own line in a `powershell` block (a Windows PowerShell window) or an `sh` block (a shell inside your WSL distribution). A word in angle brackets is a placeholder for your own value: `<repo>` is the folder you cloned Manifold into, `<config>` is your config file, `<state>` is the state folder, `<python>` is the full path of `python.exe`, `<distro>` is a WSL distribution's name, `<export.json>` is a D365 export, `<catalog.xlsx>` is where the example catalog is written, `<finding>` is the name of an inbox file, `<questions.json>` is a question set for the recall check. If one of your paths holds a space, put it in double quotes when you type it on a command line; inside a JSON file (the config and the hooks below) a path is already a string and needs no quotes of its own. Every command on this page is run by Manifold's own build, on the platform it is shown for, except four in "Work IQ" that need your own tenant and sign-in; six things only you can check are in "What only you can check" below.
+How commands are written here: each command is on its own line in a `powershell` block (a Windows PowerShell window) or an `sh` block (a shell inside your WSL distribution). A word in angle brackets is a placeholder for your own value: `<repo>` is the folder you cloned Manifold into, `<config>` is your config file, `<state>` is the state folder, `<python>` is the full path of `python.exe`, `<distro>` is a WSL distribution's name, `<export.json>` is a D365 export, `<catalog.xlsx>` is where the example catalog is written, `<finding>` is the name of an inbox file, `<questions.json>` is a question set for the recall check. If one of your paths holds a space, put it in double quotes when you type it on a command line; inside a JSON file (the config and the hooks below) a path is already a string and needs no quotes of its own. Every command on this page is run by Manifold's own build, on the platform it is shown for, except four in "Work IQ" that need your own tenant and sign-in; five things only you can check are in "What only you can check" below.
 
 ## What you need
 
@@ -507,7 +507,7 @@ Set `capture_scope` to the transcript folders capture may copy from, and add the
 
 ## What only you can check
 
-Six things need you, signed in at your own Windows desktop. Manifold's build cannot show them on someone else's machine:
+Five things need you, signed in at your own Windows desktop. Manifold's build cannot show them on someone else's machine:
 
 1. **Task Scheduler starts the task for you.** After registering the nightly task, run the line below. Within a minute `<state_dir>\logs\scheduled-nightly.log` has a new `merge:` line. The task runs only while you are signed in.
 
@@ -527,7 +527,6 @@ Six things need you, signed in at your own Windows desktop. Manifold's build can
 
 5. **What a question costs.** After the live test question in "Work IQ", step 8, the credits report in the Microsoft 365 admin center shows the credits it used.
 
-6. **Autopilot's desktop app reaches the MCP server.** If you use Microsoft Autopilot (formerly Microsoft Scout): connect its desktop app to the Manifold MCP server, with the same program and arguments as the `claude mcp add` line in "Connect Claude Code", and run one search. Nobody has tested this, and Manifold's build cannot. If it works, Autopilot can search the library as Claude Code does; if it does not, Autopilot still reads pages and writes findings through SharePoint.
 
 ## Taking updates
 

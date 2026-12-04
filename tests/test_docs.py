@@ -414,7 +414,7 @@ def setup_types_section():
 
 def test_the_readme_opens_with_getting_started():
     text = read("README.md")
-    assert text.index("## Getting started") < text.index('## Why "Manifold"?') < text.index("## What is in here")
+    assert text.index('## Why "Manifold"?') < text.index("## Getting started") < text.index("## What is in here")
     part = " ".join(section(text, "## Getting started").split())
     for phrase in ("**What you need, and who provides it**", "| You |", "IT: an administrator sets up all three",
                    "**Do I need IT?** For keyword search, usually not, if you can install software on your PC. "
@@ -422,26 +422,15 @@ def test_the_readme_opens_with_getting_started():
                    "| Claude Code | Search, read pages and write findings | The Manifold MCP server, on your PC |",
                    "claude.ai and other cloud chats", "They cannot search",
                    "| Microsoft 365 Copilot | Write findings | The outbox flow",
-                   "Microsoft Autopilot (formerly Microsoft Scout)", "Frontier enrollment and Copilot licences, so IT",
-                   "through its desktop app: untested", "| SharePoint |",
                    "**Try it first.** `python tools/cleanroom.py`", "Then follow [docs/setup.md](docs/setup.md)."):
         assert phrase in part, phrase
 
 
-def test_the_autopilot_statements_carry_their_date_and_their_sources():
-    part = section(read("README.md"), "## Getting started")
-    assert re.search(r"The Autopilot row was checked on 20\d\d-\d\d-\d\d, against these pages", part)
-    assert len(re.findall(r"\]\(https://[^)]+\)", part)) >= 4 and "https://learn.microsoft.com/" in part
-    assert "nobody has tried it" in part
-
-
-def test_setup_lists_six_things_only_the_owner_can_check():
+def test_setup_lists_five_things_only_the_owner_can_check():
     setup = read("docs/setup.md")
     part = section(setup, "## What only you can check")
-    assert "Six things need you" in part and "six things only you can check" in setup
-    assert re.findall(r"(?m)^(\d)\. \*\*", part) == ["1", "2", "3", "4", "5", "6"]
-    assert "6. **Autopilot's desktop app reaches the MCP server.**" in part
-    assert "connect its desktop app to the Manifold MCP server" in part and "run one search" in part
+    assert "Five things need you" in part and "five things only you can check" in setup
+    assert re.findall(r"(?m)^(\d)\. \*\*", part) == ["1", "2", "3", "4", "5"]
 
 
 @pytest.mark.parametrize("phrase", [

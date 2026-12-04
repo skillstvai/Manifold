@@ -10,6 +10,12 @@ A second brain on Microsoft 365: context, memory and retrieval. Curated Markdown
 - **License:** MIT.
 - **Search:** keyword search is built in (a local SQLite index). Semantic search requires Work IQ, which runs beside Manifold in Claude Code and is read-only to Manifold; keyword search is the fallback. See "Work IQ" in [docs/setup.md](docs/setup.md).
 
+## Why "Manifold"?
+
+In mathematics, a manifold is a shape that looks flat when you zoom in, like the ground under your feet, but is something bigger overall, like the Earth. You describe one with an atlas: many small flat maps that overlap and agree wherever they meet.
+
+Your work arrives the same way, as many small local pieces: a meeting note, an email thread, a Claude session, a customer page. None of them is the whole picture. Manifold's nightly merge lines up the overlaps and stitches the pieces into one consistent brain you can search.
+
 ## Getting started
 
 Read this before you install anything.
@@ -32,17 +38,8 @@ Read this before you install anything.
 | Claude Code | Search, read pages and write findings | The Manifold MCP server, on your PC |
 | claude.ai and other cloud chats | Read a page you name and write findings to the inbox. They cannot search | A Microsoft 365 connection to the library, and the instruction block in `m365-templates/claude-ai-instructions.md` |
 | Microsoft 365 Copilot | Write findings | The outbox flow in `m365-templates/power-automate-outbox-flow.md` |
-| Microsoft Autopilot (formerly Microsoft Scout) | Read pages and write findings. It needs Frontier enrollment and Copilot licences, so IT. It may also reach the MCP server through its desktop app: untested | SharePoint |
-
-The Autopilot row was checked on 2026-12-03, against these pages: the rename, in [VentureBeat's report](https://venturebeat.com/technology/microsoft-revamps-its-copilot-ai-with-a-persistent-autopilot-agent-and-hosting-for-ai-generated-apps); Frontier enrollment and Microsoft 365 Copilot licences, in Microsoft's [Autopilot admin guide](https://learn.microsoft.com/copilot/autopilot/admin-configure); the desktop app and what an administrator turns on for it, in Microsoft's [admin access overview](https://learn.microsoft.com/en-us/microsoft-scout/admin-access-overview); SharePoint and OneDrive, in Microsoft's [announcement](https://www.microsoft.com/en-us/microsoft-365/blog/2026/06/02/introducing-microsoft-scout/). Microsoft's announcement says the desktop app extends Autopilot's reach to model context protocol servers, but nobody has tried it with Manifold's, so the row says untested; that check is the last item of "What only you can check" in [docs/setup.md](docs/setup.md).
 
 **Try it first.** `python tools/cleanroom.py` runs every stage on invented pages in a throwaway folder and touches nothing of yours. Then follow [docs/setup.md](docs/setup.md).
-
-## Why "Manifold"?
-
-In mathematics, a manifold is a shape that looks flat when you zoom in, like the ground under your feet, but is something bigger overall, like the Earth. You describe one with an atlas: many small flat maps that overlap and agree wherever they meet.
-
-Your work arrives the same way, as many small local pieces: a meeting note, an email thread, a Claude session, a customer page. None of them is the whole picture. Manifold's nightly merge lines up the overlaps and stitches the pieces into one consistent brain you can search.
 
 ## What is in here
 
