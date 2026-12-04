@@ -121,11 +121,20 @@ def _scan_blob(data: bytes, path: str, where: str, deny) -> list:
     return scan_text(data.decode("utf-8", errors="replace"), where, deny)
 
 
+# Build records stay in the private build repo: build/release-exclude.txt keeps them out of every release,
+# so the scan does not read them either. Everything that ships is still scanned.
+BUILD_ONLY = (".foyer", "docs/foyer")
+
+
+def _build_only(path) -> bool:
+    return any(path == b or path.startswith(b + "/") for b in BUILD_ONLY)
+
+
 def scan_tree(repo, deny) -> list:
     """Tracked files plus untracked files that are not ignored: what a commit made now could carry."""
     raw = _git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").decode("utf-8", "replace")
     hits = []
-    for name in sorted({n for n in raw.split("\0") if n}):
+    for name in sorted({n for n in raw.split("\0") if n and not _build_only(n)}):
         hits += scan_text(name, name + " (file name)", deny)
         p = Path(repo) / name
         if p.is_file():
@@ -141,7 +150,7 @@ def scan_history(repo, deny) -> list:
     seen = set()
     for line in _git(repo, "rev-list", "--all", "--objects").decode("utf-8", "replace").splitlines():
         sha, _, path = line.partition(" ")
-        if not path:
+        if not path or _build_only(path):
             continue
         hits += scan_text(path, "%s (file name, history)" % path, deny)
         if sha in seen:

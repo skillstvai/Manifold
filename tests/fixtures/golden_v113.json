@@ -1,0 +1,94 @@
+{
+ "offerings/planning-workshop.md": {
+  "backlinks": [],
+  "fields": {
+   "group": "Advisory",
+   "offer_id": "planning-workshop",
+   "price": "$10K fixed",
+   "short_name": "Workshop",
+   "status": "Unreviewed"
+  },
+  "fm": {
+   "aliases": [
+    "Planning Workshop",
+    "Workshop"
+   ],
+   "customer": "_general",
+   "generated": "true",
+   "group": "Advisory",
+   "last_active": "2026-01-12 00:00",
+   "offer_id": "planning-workshop",
+   "review_status": "Unreviewed",
+   "status": "unverified",
+   "type": "offering",
+   "updated": "2026-01-12"
+  },
+  "timeline": [
+   "- 2026-01-12 00:00: generated from catalog row planning-workshop (source: Example Catalog.xlsx, modified 2026-01-12)"
+  ],
+  "title": "Planning Workshop"
+ },
+ "offerings/starter-review.md": {
+  "backlinks": [
+   "- [Contoso Ltd intranet refresh](../customers/Contoso Ltd/engagements/intranet-refresh.md) (Contoso Ltd, 120 hours)"
+  ],
+  "fields": {
+   "group": "Advisory",
+   "how_it_works": "- Assess\n- Align",
+   "offer_id": "starter-review",
+   "open_issues": "none",
+   "pairs_with": "[planning-workshop](../offerings/planning-workshop.md)",
+   "price": "$25K fixed",
+   "problem_ids": "[pilots-stall](../problems/pilots-stall.md)",
+   "proof": "- A regional retailer moved its intranet in twelve weeks.",
+   "short_name": "Starter",
+   "status": "Reviewed"
+  },
+  "fm": {
+   "aliases": [
+    "Starter Review",
+    "Starter"
+   ],
+   "customer": "_general",
+   "generated": "true",
+   "group": "Advisory",
+   "last_active": "2026-01-12 00:00",
+   "offer_id": "starter-review",
+   "review_status": "Reviewed",
+   "status": "verified",
+   "type": "offering",
+   "updated": "2026-01-12"
+  },
+  "timeline": [
+   "- 2026-01-12 00:00: generated from catalog row starter-review (source: Example Catalog.xlsx, modified 2026-01-12)"
+  ],
+  "title": "Starter Review"
+ },
+ "problems/pilots-stall.md": {
+  "backlinks": [],
+  "fields": {
+   "customer_quote": "Our pilots never reach production.",
+   "open_issues": "none",
+   "problem_id": "pilots-stall",
+   "start_offer_ids": "[starter-review](../offerings/starter-review.md)",
+   "why_it_matters": "Pilots stall without a shared view."
+  },
+  "fm": {
+   "aliases": [
+    "Pilots stall",
+    "pilots-stall"
+   ],
+   "customer": "_general",
+   "generated": "true",
+   "last_active": "2026-01-12 00:00",
+   "problem_id": "pilots-stall",
+   "status": "unverified",
+   "type": "problem",
+   "updated": "2026-01-12"
+  },
+  "timeline": [
+   "- 2026-01-12 00:00: generated from catalog row pilots-stall (source: Example Catalog.xlsx, modified 2026-01-12)"
+  ],
+  "title": "Pilots stall"
+ }
+}

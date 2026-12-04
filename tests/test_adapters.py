@@ -55,7 +55,7 @@ def test_nightly_runs_with_every_adapter_off(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     log = m.log("nightly.log")
     assert "merge: merged 1" in log
-    assert "catalog: off (catalog_path is not set)" in log
+    assert "types: off (no generated type has a source)" in log
     assert "le" + "ak" not in log.lower()
     assert "failed" not in log and "ERROR" not in log
     assert (m.lib / "notes" / "_general" / "2026-11-24 Remember the plan.md").exists()
@@ -64,18 +64,27 @@ def test_nightly_runs_with_every_adapter_off(tmp_path):
     assert not (m.lib / "documents").exists()
 
 
-def test_nightly_with_the_catalog_off_does_not_need_openpyxl(tmp_path):
+def test_nightly_with_no_workbook_source_does_not_need_openpyxl(tmp_path):
     m = Minimal(tmp_path)
     r = m.run("manifold-nightly.py", pythonpath=poison(tmp_path))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "catalog: off" in m.log("nightly.log")
+    assert "types: off" in m.log("nightly.log")
+    venues = tmp_path / "venues.csv"
+    venues.write_text("venue_id,name\nhall-1,Harbour Hall\n", encoding="utf-8")
+    m = Minimal(tmp_path / "csv", sources={"venues": {"kind": "csv", "path": str(venues)}},
+                types={"venue": {"source": "venues", "folder": "venues", "id": "venue_id", "title": "name"}})
+    r = m.run("manifold-nightly.py", pythonpath=poison(tmp_path / "csv"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "types: venue: written 1, unchanged 0, retired 0, warnings 0" in m.log("nightly.log")
 
 
-def test_nightly_with_the_catalog_on_reports_a_missing_openpyxl_and_carries_on(tmp_path):
+def test_nightly_with_a_workbook_source_reports_a_missing_openpyxl_and_carries_on(tmp_path):
     m = Minimal(tmp_path, catalog_path=str(tmp_path / "Offer Catalog.xlsx"))
     r = m.run("manifold-nightly.py", pythonpath=poison(tmp_path))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "catalog: failed (ImportError" in m.log("nightly.log")
+    log = m.log("nightly.log")
+    assert "types: offering: skipped (ImportError" in log and "types: problem: skipped (ImportError" in log
+    assert "reindex:" in log and "morning note:" in log
 
 
 def test_brain_sync_with_no_stores_does_nothing_and_exits_clean(tmp_path):
@@ -83,17 +92,18 @@ def test_brain_sync_with_no_stores_does_nothing_and_exits_clean(tmp_path):
     r = m.run("brain-sync.py")
     assert r.returncode == 0, r.stdout + r.stderr
     log = m.log("sync.log")
-    assert "done" in log and "catalog" not in log
+    assert "done" in log and "catalog" not in log and "types" not in log
     assert json.loads((m.state / "state.json").read_text(encoding="utf-8")) == {}
     assert not (m.lib / "sessions").exists()
 
 
-def test_catalog_cli_says_the_adapter_is_off(tmp_path, monkeypatch):
+def test_the_types_command_says_the_stage_is_off(tmp_path, monkeypatch, capsys):
     m = Minimal(tmp_path)
     monkeypatch.setenv("MANIFOLD_CONFIG", str(m.cfg))
-    import manifold_catalog
-    with pytest.raises(SystemExit, match="catalog_path is not set"):
-        manifold_catalog.main()
+    monkeypatch.setattr("sys.argv", ["manifold_types.py"])
+    import manifold_types
+    assert manifold_types.main() == 0
+    assert capsys.readouterr().out.strip() == "types: off (no generated type has a source)"
 
 
 def test_seed_cli_says_the_customer_folders_are_not_configured(tmp_path, monkeypatch):
@@ -152,11 +162,12 @@ def test_seeding_copies_the_role_field_the_config_names(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("org, says", [("Contoso Ltd", "Contoso Ltd's"), (None, "your organization's")])
 def test_catalog_boilerplate_fills_org_name(tmp_path, monkeypatch, org, says):
+    import manifold_config
+    import manifold_types
     from fixtures.make_catalog import make_catalog
-    from manifold_catalog import load_catalog, render_offer
-    _config(tmp_path, monkeypatch, **({"org_name": org} if org else {}))
-    cat = load_catalog(make_catalog(tmp_path))
+    _config(tmp_path, monkeypatch, catalog_path=str(make_catalog(tmp_path)), **({"org_name": org} if org else {}))
+    manifold_types.run_types(tmp_path / "brain", manifold_config.load_config())
     want = "> Generated from %s offer catalog. Do not edit this page; ask Claude to change the catalog." % says
-    assert cat.boilerplate == want
-    assert want in render_offer(cat.offers[0], cat, [])
-    assert "{org_name}" not in render_offer(cat.offers[0], cat, [])
+    for rel in ("offerings/starter-review.md", "problems/pilots-stall.md"):
+        text = (tmp_path / "brain" / rel).read_text(encoding="utf-8")
+        assert "## Current truth\n" + want + "\n\n### Fields" in text and "{org_name}" not in text

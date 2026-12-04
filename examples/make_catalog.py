@@ -1,41 +1,35 @@
 #!/usr/bin/env python3
-"""Write a small, invented offer catalog workbook, shaped the way the catalog adapter reads it by default.
+"""Write a small, invented offer catalog workbook, shaped the way the offering and problem types read it by default.
 
   python examples/make_catalog.py <out.xlsx>
 
-Four sheets: Offers, Problems, Proof and Restricted. The fill colour of a header cell says who may see that
-column: dark blue is customer-safe, grey is internal, dark gold is mixed. A row on the Restricted sheet, or a
-value in an offer's restricted column, tags that offer's page "sensitivity: restricted".
-If your own workbook names its sheets or columns differently, set catalog_map in your config.
+Three sheets: Offers and Problems give one page per row, and Proof holds the statements an offer or a problem
+lists in its proof_ids column. The first row of each sheet names the fields.
+To read it, declare it as the source named catalog (docs/setup.md, "Types and sources"). If your own workbook
+names its sheets or columns differently, declare the offering and problem types yourself.
 """
 import sys
 from pathlib import Path
 
 import openpyxl
-from openpyxl.styles import PatternFill
 
-FILL = {"C": "1F2A44", "I": "595959", "C/I": "7F6000"}
-OFFERS = [("offer_id", "I"), ("group", "I"), ("name", "C"), ("short_name", "C"), ("problem_ids", "C"),
-          ("how_it_works", "C"), ("pairs_with", "C"), ("price", "I"), ("proof_ids", "C/I"), ("restricted", "I"),
-          ("status", "I"), ("open_issues", "I")]
-PROBLEMS = [("problem_id", "I"), ("customer_quote", "C"), ("why_it_matters", "C"), ("start_offer_ids", "C"),
-            ("proof_ids", "C"), ("open_issues", "I")]
-PROOF = [("proof_id", "I"), ("statement", "C"), ("approved_for_customer", "I"), ("retired", "I")]
-RESTRICTED = [("offer_id", "I"), ("note", "I")]
+OFFERS = ["offer_id", "group", "name", "short_name", "problem_ids", "how_it_works", "pairs_with", "price",
+          "proof_ids", "status", "open_issues"]
+PROBLEMS = ["problem_id", "customer_quote", "why_it_matters", "start_offer_ids", "proof_ids", "open_issues"]
+PROOF = ["proof_id", "statement"]
 
 
 def _sheet(wb, title, cols, rows):
     ws = wb.create_sheet(title)
-    for i, (name, vis) in enumerate(cols, 1):
-        ws.cell(row=1, column=i, value=name).fill = PatternFill("solid", fgColor="00" + FILL[vis])
+    ws.append(cols)
     for r in rows:
-        ws.append([r.get(name) for name, _ in cols])
+        ws.append([r.get(name) for name in cols])
 
 
 def write(path: Path) -> Path:
     wb = openpyxl.Workbook()
     wb.active.title = "Read Me"
-    wb.active["A1"] = "An invented catalog. Offers, Problems and Proof are read; Restricted lists offers whose terms are not public."
+    wb.active["A1"] = "An invented catalog. Offers and Problems give pages; Proof holds the statements they list."
     _sheet(wb, "Offers", OFFERS, [
         {"offer_id": "starter-review", "group": "Advisory", "name": "Starter Review", "short_name": "Starter",
          "problem_ids": "pilots-stall", "how_it_works": "Assess\nAlign", "pairs_with": "planning-workshop",
@@ -49,10 +43,8 @@ def write(path: Path) -> Path:
          "open_issues": "none"},
     ])
     _sheet(wb, "Proof", PROOF, [
-        {"proof_id": "p-ok", "statement": "A regional retailer moved its intranet in twelve weeks.",
-         "approved_for_customer": "yes", "retired": "no"},
+        {"proof_id": "p-ok", "statement": "A regional retailer moved its intranet in twelve weeks."},
     ])
-    _sheet(wb, "Restricted", RESTRICTED, [{"offer_id": "planning-workshop", "note": "Partner terms apply."}])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

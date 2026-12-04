@@ -30,6 +30,8 @@ def _merged_line(a) -> str:
         what = "timeline line"
     elif a.kind == "duplicate":
         what = "already on the page"
+    elif a.kind == "page":
+        what = "new page"
     else:
         what = "new note" if a.created else "already there"
     return "- `%s` to %s (%s)" % (a.finding, a.page, what)

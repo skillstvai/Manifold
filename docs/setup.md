@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a library that merges its inbox every night and a Claude Code that can search it. Read [pattern.md](pattern.md) first if you want the idea before the steps.
 
-How commands are written here: each command is on its own line in a `powershell` block (a Windows PowerShell window) or an `sh` block (a shell inside your WSL distribution). A word in angle brackets is a placeholder for your own value: `<repo>` is the folder you cloned Manifold into, `<config>` is your config file, `<state>` is the state folder, `<python>` is the full path of `python.exe`, `<distro>` is a WSL distribution's name, `<export.json>` is a D365 export, `<catalog.xlsx>` is where the example catalog is written, `<finding>` is the name of an inbox file, `<questions.json>` is a question set for the recall check. If one of your paths holds a space, put it in double quotes when you type it on a command line; inside a JSON file (the config and the hooks below) a path is already a string and needs no quotes of its own. Every command on this page is run by Manifold's own build, on the platform it is shown for, except four in "Work IQ" that need your own tenant and sign-in; five things only you can check are in "What only you can check" below.
+How commands are written here: each command is on its own line in a `powershell` block (a Windows PowerShell window) or an `sh` block (a shell inside your WSL distribution). A word in angle brackets is a placeholder for your own value: `<repo>` is the folder you cloned Manifold into, `<config>` is your config file, `<state>` is the state folder, `<python>` is the full path of `python.exe`, `<distro>` is a WSL distribution's name, `<export.json>` is a D365 export, `<catalog.xlsx>` is where the example catalog is written, `<finding>` is the name of an inbox file, `<questions.json>` is a question set for the recall check. If one of your paths holds a space, put it in double quotes when you type it on a command line; inside a JSON file (the config and the hooks below) a path is already a string and needs no quotes of its own. Every command on this page is run by Manifold's own build, on the platform it is shown for, except four in "Work IQ" that need your own tenant and sign-in; six things only you can check are in "What only you can check" below.
 
 ## What you need
 
@@ -25,7 +25,7 @@ cd Manifold
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` holds three packages: `openpyxl`, used only by the offer catalog adapter; `python-docx`, used only by the `.docx` mirror; and `tzdata`, installed on Windows only because Windows has no timezone database of its own.
+`requirements.txt` holds three packages: `openpyxl`, used only to read a workbook source; `python-docx`, used only by the `.docx` mirror; and `tzdata`, installed on Windows only because Windows has no timezone database of its own.
 
 Under WSL, clone the same way in Windows PowerShell (the WSL recipe below runs the scripts from that checkout, which the distribution sees under `/mnt/c/...`), and skip the `pip` line. Ubuntu's own Python refuses `pip` outside a virtual environment, so install the same packages from Ubuntu inside the distribution instead:
 
@@ -69,8 +69,10 @@ Paths: `~` and environment variables such as `%USERPROFILE%` are expanded (under
 | `d365_org` | optional | unset (off) | Your D365 address, for example `https://example.crm.dynamics.com`: turns on seeding |
 | `role_field` | optional | `owner_role` | The export field holding your role on an opportunity, copied onto engagement pages |
 | `known_domains` | optional | `{}` | Customer folder name to a list of email domains, used when proposing a customer map |
-| `catalog_path` | optional | unset (off) | The offer catalog workbook: turns on offering and problem pages |
-| `catalog_map` | optional | `{}` | Your own names for the offer catalog's sheets and columns (see "The offer catalog") |
+| `sources` | optional | `{}` (off) | Data files that generated page types read, each under a name of your choosing: a workbook, a folder of JSON snapshots or a CSV (see "Types and sources") |
+| `types` | optional | `{}` | Your own page types: generated from a source, or curated by hand and grown from findings (see "Types and sources") |
+| `catalog_path` | optional | unset (off) | Until v1.3.0: the offer catalog workbook, read as the source `catalog` (see "Moving from catalog_map") |
+| `catalog_map` | optional | `{}` | Until v1.3.0: your own names for the offer catalog's sheets and columns, laid over the offering and problem types (see "Moving from catalog_map") |
 | `stores` | optional | `[]` (off) | Claude Code transcript folders to summarize, each a path or `{"path": ..., "label": ...}` |
 | `capture_scope` | optional | `[]` (off) | Transcript folders the capture hook may copy from; empty means capture is off |
 | `exclude_projects_containing` | optional | `[]` | Project folder fragments that are never summarized or captured |
@@ -85,7 +87,7 @@ Paths: `~` and environment variables such as `%USERPROFILE%` are expanded (under
 | `max_attempts` | optional | `3` | How many times a failing session is tried before it is left until it changes |
 | `texts` | optional | `{}` | Replacement wording, by name (below) |
 
-`texts` replaces any of Manifold's own wording. The names are `mcp_instructions`, `mcp_search`, `mcp_search_private`, `search_weak`, `mcp_remember`, `mcp_append_timeline`, `remember_source`, `timeline_source`, `summary_prompt` and `catalog_boilerplate`; the defaults are in `bin/manifold_texts.py`. In any of them, `{owner_name}` and `{org_name}` are filled from the config.
+`texts` replaces any of Manifold's own wording. The names are `mcp_instructions`, `mcp_search`, `mcp_search_private`, `search_weak`, `mcp_remember`, `mcp_append_timeline`, `remember_source`, `timeline_source`, `summary_prompt`, `catalog_boilerplate` and `generated_boilerplate`; the defaults are in `bin/manifold_texts.py`. In any of them, `{owner_name}` and `{org_name}` are filled from the config, and `{page_types}` with the page types a search can be narrowed to: the built-in ones, then the ones your config declares.
 
 ## First run
 
@@ -99,7 +101,7 @@ A good first run prints one line per stage:
 
 ```text
 2026-01-12 03:30:01 merge: merged 0, held 0, archived 0, errors 0
-2026-01-12 03:30:01 catalog: off (catalog_path is not set)
+2026-01-12 03:30:01 types: off (no generated type has a source)
 2026-01-12 03:30:01 documents: off (customers_dir is not set)
 2026-01-12 03:30:01 reindex: updated 3, index count 3 (before 0)
 2026-01-12 03:30:01 mirror: off (mirror_dir is not set)
@@ -313,17 +315,156 @@ Then seed. Pages that already exist are left alone:
 python bin\manifold_seed.py --config <config> --seed --opps <export.json>
 ```
 
-### The offer catalog
+Seeding starts curated pages, once. To keep one page per opportunity current every night instead, declare a generated type over a folder of opportunity snapshots (below, "Types and sources"); [pattern.md](pattern.md) says how the two relate.
 
-Set `catalog_path` to the offer catalog workbook. By default its sheets are `Offers`, `Problems`, `Proof` and `Restricted`, and the fill colour of each header cell says who may see that column. The nightly merge regenerates one page per offer under `offerings/` and one per problem under `problems/`; a row whose status is `reviewed` gives a `verified` page, and an offer listed on the `Restricted` sheet gets `sensitivity: restricted` in its frontmatter.
+### Types and sources
 
-To try the adapter, write a small invented catalog in that shape:
+A page type is built in (customer, engagement, person, pattern, note, document) or declared in your config. A declared type is one of two kinds. A **generated** type names a `source`, and the nightly merge rewrites its pages from that source's rows, one page per row; you never edit those pages, you change the source. A **curated** type names no source; its pages are written by hand and grown from inbox findings, like a pattern page.
+
+`sources` names your data files, each under a name you choose. Manifold only reads them:
+
+| `kind` | Keys | What is read |
+|---|---|---|
+| `xlsx-sheet` | `path` | A workbook. Each type that reads it names its `sheet`, and the first row of the sheet gives the field names. The workbook is opened once a run, however many types read it |
+| `json-files` | `folder`; `pattern` (default `*.json`); `records`, the path to the list of records inside the file, such as `value` or `data.items` (leave it out when the file is itself the list); `stale_days` (default `7`) | The newest file in the folder that matches the pattern: by the date in its name (`2026-01-12` or `20260112`), or by its modified time when the name holds no date. The nightly log warns when that file is more than `stale_days` days old |
+| `csv` | `path` | A CSV file, read as UTF-8, with or without a byte-order mark. The first row gives the field names |
+
+`types` declares your page types. A generated type takes these keys; only `source`, `folder` and `id` are required (and `sheet`, for a workbook):
+
+| Key | What it does |
+|---|---|
+| `source` | The source the rows come from. Naming one is what makes the type generated |
+| `sheet` | The sheet to read, when the source is a workbook |
+| `folder` | The type's home folder in the library: one plain folder name. A page is `<folder>/<id>.md` |
+| `id` | The field that identifies a row. A row without one is skipped, with a warning |
+| `title` | The field that gives the page its title; without it, the id is the title. The title field is not repeated under "Fields" |
+| `title_from_id` | `true` to make the title from the id instead (`pilots-stall` becomes "Pilots stall") |
+| `aliases` | Fields whose values are other names for the page, written to `aliases` in frontmatter |
+| `fields` | The fields shown, in this order. Default: every field, in the source's order |
+| `links` | Field name to type name. The field holds ids of that type's pages, separated by `;` or a new line, and is shown as links. Each linked page lists this one under "Linked from" |
+| `customer_field` | The field that names a customer. Its value is matched to a customer folder, through the folder names and the customer map's account names, aliases and account ids, and written to `customer` in frontmatter, so a search narrowed to that customer finds the page. A value that matches no customer gives `_general` and a warning in the nightly log |
+| `tombstone` | `on`: a page whose row is gone is retired. `off`: the page is kept with its last data and marked "Not in the latest snapshot". Default: `on` for a workbook or a CSV, `off` for JSON snapshots |
+| `embed` | Field name to `{"sheet": ..., "id": ..., "show": ..., "label": ...}`. The field holds ids of rows on another sheet (or, with `"source"`, in another source); each row's `show` field is listed under `label` in place of the ids. Those rows get no pages of their own |
+| `review_fields` | Fields shown under "Review status" instead of under "Fields" |
+| `front_matter` | Fields copied into frontmatter: a list of field names, or frontmatter key to field name |
+| `verified_when` | `{"field": ..., "value": ...}`: a row whose field holds that value gives a `verified` page; every other page is `unverified` |
+| `boilerplate` | The line written under the title: your own text, or the name of an entry in `texts`. `{owner_name}` and `{org_name}` are filled. Default: the `generated_boilerplate` text |
+| `named_by` | Frontmatter keys by which a curated page names pages of this type, so that it is listed under "Linked from". Default: the type's name and its folder's name |
+
+A curated type takes two keys: `folder`, and `scope`. With `"scope": "general"` (the default) a page is `<folder>/<name>.md`; with `"scope": "customer"` it is `customers/<Customer>/<folder>/<name>.md`.
+
+A worked example, with invented names. `Field Guide.xlsx` has a sheet `Kits` (columns `kit_id`, `name`, `summary`, `tool_ids`) and a sheet `Tools` (`tool_id`, `name`, `kit_ids`), and each sheet names rows of the other. A flow writes a file such as `orders-2026-01-12.json` to a folder every day, shaped `{"value": [{"order_id": ..., "title": ..., "buyer": ..., "kit": ...}]}`. Decisions are written by hand:
+
+```json
+{
+  "sources": {
+    "guide": {"kind": "xlsx-sheet", "path": "C:/Users/you/OneDrive - Contoso/Documents/Field Guide.xlsx"},
+    "orders": {"kind": "json-files", "folder": "C:/Users/you/OneDrive - Contoso/Documents/orders",
+               "pattern": "orders-*.json", "records": "value"}
+  },
+  "types": {
+    "kit": {"source": "guide", "sheet": "Kits", "folder": "kits", "id": "kit_id", "title": "name",
+            "aliases": ["name"], "links": {"tool_ids": "tool"}},
+    "tool": {"source": "guide", "sheet": "Tools", "folder": "tools", "id": "tool_id", "title": "name",
+             "links": {"kit_ids": "kit"}},
+    "order": {"source": "orders", "folder": "orders", "id": "order_id", "title": "title",
+              "links": {"kit": "kit"}, "customer_field": "buyer"},
+    "decision": {"folder": "decisions"}
+  }
+}
+```
+
+The next nightly run writes `kits/trail-kit.md`, `tools/compass.md`, `orders/ord-1.md` and so on. A kit page links to its tools and lists, under "Linked from", the tools and the orders that name it. An order page carries its buyer as `customer`, the snapshot's date as `source_as_of`, and a timeline entry naming the file. An order that is missing from tomorrow's file keeps its page, marked "Not in the latest snapshot (last seen 2026-01-12)". `decisions/` is yours: write a page there by hand, or save a finding with `page` set to `decisions/<name>.md`, and the merge adds it to the page or creates the page. A finding for a kit, tool or order page is held and shown as pending, because those pages come only from their source.
+
+The types stage logs one line per type, then one per warning:
+
+```text
+2026-01-12 03:30:01 types: kit: written 2, unchanged 0, retired 0, warnings 0
+2026-01-12 03:30:01 types: tool: written 2, unchanged 0, retired 0, warnings 0
+2026-01-12 03:30:01 types: order: written 2, unchanged 0, retired 0, warnings 1
+2026-01-12 03:30:01   types: order: buyer 'Wingtip Toys' matches no customer; its pages are filed under _general
+```
+
+A type whose source cannot be read (a missing sheet, a missing file or folder, a file that is not JSON) is logged as `skipped`, and an empty snapshot as a warning; either way no page of any type changes, and the run goes on. A declaration that does not hold up is logged and skipped too. These are refused: a built-in type's name (customer, engagement, person, person-private, pattern, note, document, claude-code-session, inbox-finding, morning-note); a built-in folder (`customers`, `engagements`, `people`, `people-private`, `patterns`, `notes`, `documents`, `sessions`, `inbox`, `ops`, `private`, `_import`, `_archive`); a folder two types share; a link to a type that is not declared; and a key that is not in the tables above. The doctor lists every source and type and says what it refuses:
+
+```powershell
+python bin\manifold_doctor.py --config <config>
+```
+
+#### Offering and problem
+
+Two declarations ship with Manifold: `offering` and `problem`. They read the sheets `Offers` and `Problems` of the source named `catalog`, list the statements from its `Proof` sheet, and are off until you declare that source:
+
+```json
+{
+  "sources": {
+    "catalog": {"kind": "xlsx-sheet", "path": "C:/Users/you/OneDrive - Contoso/Documents/Offer Catalog.xlsx"}
+  }
+}
+```
+
+The nightly merge then writes one page per offer under `offerings/` and one per problem under `problems/`; a row whose `status` is `reviewed` gives a `verified` page. To try it, write a small invented catalog in that shape:
 
 ```powershell
 python examples\make_catalog.py <catalog.xlsx>
 ```
 
-If your workbook names things differently, say so in `catalog_map`. It has six parts, and you set only what differs: `sheets` (`offers`, `problems`, `proof`, `restricted`), `columns` (`offer_id`, `problem_id`, `proof_id`, `name`, `short_name`, `group`, `status`, `proof_ids`, `statement`, `approved`, `retired`, `restricted`), `offer_links` and `problem_links` (the columns whose values are ids of other offers or problems), `review_fields` (the columns shown under "Review status") and `restricted_tag` (the `sensitivity` value). For example, `{"sheets": {"restricted": "Partner terms"}, "columns": {"group": "team"}}`.
+These are the two declarations as they ship. To change one, copy it into `types` under the same name and edit it: yours replaces the default whole. To remove one, set it to `null` (`"problem": null`).
+
+```json
+{
+  "types": {
+    "offering": {
+      "source": "catalog",
+      "sheet": "Offers",
+      "folder": "offerings",
+      "id": "offer_id",
+      "title": "name",
+      "aliases": ["name", "short_name"],
+      "links": {"starts_with": "offering", "leads_to": "offering", "pairs_with": "offering", "components": "offering", "start_offer_ids": "offering", "scale_offer_ids": "offering", "problem_ids": "problem"},
+      "embed": {"proof_ids": {"sheet": "Proof", "id": "proof_id", "show": "statement", "label": "proof"}},
+      "review_fields": ["status", "last_validated", "validated_by", "open_issues"],
+      "front_matter": {"group": "group", "review_status": "status"},
+      "verified_when": {"field": "status", "value": "reviewed"},
+      "boilerplate": "catalog_boilerplate",
+      "named_by": ["offers"]
+    },
+    "problem": {
+      "source": "catalog",
+      "sheet": "Problems",
+      "folder": "problems",
+      "id": "problem_id",
+      "title_from_id": true,
+      "aliases": ["problem_id"],
+      "links": {"starts_with": "offering", "leads_to": "offering", "pairs_with": "offering", "components": "offering", "start_offer_ids": "offering", "scale_offer_ids": "offering", "problem_ids": "problem"},
+      "embed": {"proof_ids": {"sheet": "Proof", "id": "proof_id", "show": "statement", "label": "proof"}},
+      "review_fields": ["status", "last_validated", "validated_by", "open_issues"],
+      "front_matter": {"group": "group", "review_status": "status"},
+      "verified_when": {"field": "status", "value": "reviewed"},
+      "boilerplate": "catalog_boilerplate"
+    }
+  }
+}
+```
+
+#### Moving from catalog_map
+
+`catalog_path` and `catalog_map` keep working throughout v1.2.x: on every run they are read as the source `catalog` and laid over the two declarations above, and the nightly log says so in one line. They are removed in v1.3.0. To move, declare the source `catalog` with your workbook's path, remove `catalog_path`, and, if you set `catalog_map`, copy the declarations above into `types` and put your own names in them:
+
+| In `catalog_map` | Where it goes in `types` |
+|---|---|
+| `sheets.offers`, `sheets.problems` | `sheet` on `offering` and on `problem` |
+| `sheets.proof`, `columns.proof_ids`, `columns.proof_id`, `columns.statement` | the `embed` entry on both: its key, and its `sheet`, `id` and `show` |
+| `columns.offer_id`, `columns.problem_id` | `id` |
+| `columns.name`, `columns.short_name` | `title` and `aliases` on `offering` |
+| `columns.group`, `columns.status` | `front_matter` (the group key and field, and the field behind `review_status`) and `verified_when.field` |
+| `offer_links`, `problem_links` | `links`: each field, to `offering` or to `problem` |
+| `review_fields` | `review_fields` |
+| `sheets.restricted`, `columns.restricted`, `columns.approved`, `columns.retired`, `restricted_tag` | nowhere: they are no longer read, and the log says so |
+
+What changed on the pages in v1.2.0: Manifold no longer sorts a row's fields by audience. A header cell's fill colour is not read, every field is listed under "Fields", every proof statement is listed, and no `sensitivity` key is written. A `Restricted` sheet is not read, and a `restricted` column is a field like any other. The facts on each page are the ones v1.1.3 wrote; only the layout differs.
+
+A type that needs a page config cannot describe will get a renderer hook; its planned signature, and how D365 seeding relates to a generated deal type, are in [pattern.md](pattern.md), "Types and sources".
 
 ### Session summaries
 
@@ -366,7 +507,7 @@ Set `capture_scope` to the transcript folders capture may copy from, and add the
 
 ## What only you can check
 
-Five things need you, signed in at your own Windows desktop. Manifold's build cannot show them on someone else's machine:
+Six things need you, signed in at your own Windows desktop. Manifold's build cannot show them on someone else's machine:
 
 1. **Task Scheduler starts the task for you.** After registering the nightly task, run the line below. Within a minute `<state_dir>\logs\scheduled-nightly.log` has a new `merge:` line. The task runs only while you are signed in.
 
@@ -386,6 +527,8 @@ Five things need you, signed in at your own Windows desktop. Manifold's build ca
 
 5. **What a question costs.** After the live test question in "Work IQ", step 8, the credits report in the Microsoft 365 admin center shows the credits it used.
 
+6. **Autopilot's desktop app reaches the MCP server.** If you use Microsoft Autopilot (formerly Microsoft Scout): connect its desktop app to the Manifold MCP server, with the same program and arguments as the `claude mcp add` line in "Connect Claude Code", and run one search. Nobody has tested this, and Manifold's build cannot. If it works, Autopilot can search the library as Claude Code does; if it does not, Autopilot still reads pages and writes findings through SharePoint.
+
 ## Taking updates
 
 Releases are tags on `skillstvai/Manifold`, one commit each. To run an instance for work, fork the repo into your work account and run from a tag. Updates flow one way: fetch the new tag from this repo into your fork and check it out. Never push from a work fork back to this repo, and keep your config, your customer map and your deny list out of the fork. Nothing from a work tenant belongs here.
@@ -397,7 +540,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-These are for native Windows Python, even if you run Manifold under WSL: the suite installs its packages with `pip`, which Ubuntu's own Python refuses outside a virtual environment. The totals line should show no failures and two skips: `test_catalog.py`'s check of a live catalog (it runs only where a real catalog is synced) and the lock test for the other platform's backend (the Linux one, on Windows).
+These are for native Windows Python, even if you run Manifold under WSL: the suite installs its packages with `pip`, which Ubuntu's own Python refuses outside a virtual environment. The totals line should show no failures and two skips: `test_default_types.py`'s check of a live catalog (it runs only where a real catalog is synced) and the lock test for the other platform's backend (the Linux one, on Windows).
 
 ## Before you push a change
 

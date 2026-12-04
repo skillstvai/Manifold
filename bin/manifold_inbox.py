@@ -26,6 +26,7 @@ class Finding:
     status: str = "unverified"
     based_on: str = ""
     cross_customer: bool = False
+    creates: str = ""           # set by the merge: the curated declared type this finding's missing page becomes
 
 
 def normalize_page_id(raw: str) -> str:

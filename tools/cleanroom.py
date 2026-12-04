@@ -80,7 +80,7 @@ def main() -> int:
     r = run(env, "manifold-nightly.py", "--config", str(cfg_a))
     check(r.returncode == 0, "stage A: the nightly merge exits 0 on the example config (%s)" % tail(r))
     log = (state / "logs" / "nightly.log").read_text(encoding="utf-8")
-    check("catalog: off" in log and "documents: off" in log and "mirror: off" in log, "stage A: every adapter is off")
+    check("types: off" in log and "documents: off" in log and "mirror: off" in log, "stage A: every adapter is off")
     check(len(list((brain / "ops" / "morning").glob("*.md"))) == 1, "stage A: the run left a morning note in the library")
     (alone,) = mcp(env, cfg_a, [("search", {"query": "finance cutover"})])
     check("notes/Contoso Ltd/2026-01-12 Finance cutover.md" in alone and "level: unverified | source: example" in alone,
@@ -130,8 +130,11 @@ def main() -> int:
     check(FINDING in cust_page.read_text(encoding="utf-8"), "stage B: the finding is on the customer page's timeline")
     check(not list((brain / "inbox").glob("2*.md")) and len(list((brain / "inbox" / "_archive").glob("*.md"))) == 1,
           "stage B: the finding file was archived")
-    check("catalog: written 3" in log and (brain / "offerings" / "starter-review.md").exists(),
+    check("types: offering: written 2," in log and "types: problem: written 1," in log
+          and (brain / "offerings" / "starter-review.md").exists(),
           "stage B: the example catalog gave two offering pages and one problem page")
+    check("types: catalog_path and catalog_map are read as the source" in log,
+          "stage B: the run says catalog_path is read as a declared source")
 
     stubs = list((brain / "documents").glob("*.md"))
     check(len(stubs) == 1 and "documents: created 1," in log, "stage B: the deliverable file got one document page")

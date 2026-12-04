@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""manifold-nightly: fold inbox findings into Manifold, then regenerate the catalog and reindex.
+"""manifold-nightly: fold inbox findings into Manifold, then rewrite the generated page types and reindex.
 
-Stages, in order: preflight, merge, catalog, documents, reindex, index-count guard, mirror, morning note.
+Stages, in order: preflight, merge, types, documents, reindex, index-count guard, mirror, morning note.
 Takes Brain Sync's lock (<state_dir>/state.lock) so the two jobs never write at once.
 No AI calls, no spend. Exit codes: 0 ran (or another run held the lock), 2 preflight refused, 3 index shrank.
 """
@@ -108,11 +108,13 @@ def main() -> int:
         log("another run is active (state.lock held for %ss); exiting without changes" % a.lock_wait_seconds)
         return 0
 
+    import manifold_declare
     import manifold_merge
     map_path = Path(cfg["customer_map_path"]) if cfg.get("customer_map_path") else None
+    types = manifold_declare.declared(cfg).types
     try:
         if a.dry_run:
-            rep = manifold_merge.merge_inbox(root, map_path=map_path, dry_run=True)
+            rep = manifold_merge.merge_inbox(root, map_path=map_path, dry_run=True, types=types)
             log("dry run: would merge %d, held %d" % (len(rep.merged), len(rep.held)))
             for n in rep.merged:
                 log("  would merge: %s" % n)
@@ -125,23 +127,18 @@ def main() -> int:
         now = datetime.now(TZ)
 
         rep = manifold_merge.merge_inbox(root, map_path=map_path, state_dir=STATE,
-                                         snapshot_days=int(cfg.get("snapshot_days") or 14), now=now)
+                                         snapshot_days=int(cfg.get("snapshot_days") or 14), now=now, types=types)
         log("merge: merged %d, held %d, archived %d, errors %d" % (len(rep.merged), len(rep.held), rep.archived, len(rep.errors)))
         for h in rep.held:
             log("  held: %s (%s)" % (h.name, h.reason))
         for err in rep.errors:
             log("  ERROR merge: %s" % err)
 
-        if cfg.get("catalog_path"):
-            try:
-                import manifold_catalog
-                cr = manifold_catalog.generate(root, Path(cfg["catalog_path"]))
-                log("catalog: written %d, unchanged %d, tombstoned %d, warnings %d"
-                    % (len(cr.written), cr.unchanged, len(cr.tombstoned), len(cr.warnings)))
-            except Exception as e:
-                log("catalog: failed (%s: %s); continuing" % (type(e).__name__, e))
-        else:
-            log("catalog: off (catalog_path is not set)")
+        try:
+            import manifold_types
+            manifold_types.stage(root, cfg, log, now)        # one line per type; a failing type is skipped
+        except Exception as e:
+            log("types: failed (%s: %s); continuing" % (type(e).__name__, e))
 
         new_pages = list(rep.new_pages)
         if cfg.get("customers_dir"):

@@ -1,4 +1,7 @@
+import json
 from datetime import datetime
+
+import pytest
 
 from manifold_pages import (Page, add_timeline, load_config, page_path, parse_page,
                             person_slug, render_page, safe_segment, slugify, timeline_entry)
@@ -60,6 +63,30 @@ def test_page_path():
     assert page_path("offering", "starter-review") == "offerings/starter-review.md"
     assert page_path("problem", "pilots-stall") == "problems/pilots-stall.md"
     assert page_path("pattern", "Beacon Agent Pilot") == "patterns/beacon-agent-pilot.md"
+
+
+def test_page_path_takes_a_declared_types_folder_from_its_declaration():
+    types = {"kit": {"kind": "generated", "folder": "kits"}, "decision": {"kind": "curated", "folder": "decisions", "scope": "general"},
+             "risk": {"kind": "curated", "folder": "risks", "scope": "customer"}}
+    assert page_path("kit", "Trail Kit", types=types) == "kits/trail-kit.md"
+    assert page_path("decision", "Move the cutover", types=types) == "decisions/move-the-cutover.md"
+    assert page_path("risk", "Late data", customer="Contoso Ltd", types=types) == "customers/Contoso Ltd/risks/late-data.md"
+    with pytest.raises(ValueError, match="risk pages need a customer"):
+        page_path("risk", "Late data", types=types)
+    with pytest.raises(ValueError, match="unknown page type: offering"):
+        page_path("offering", "starter-review", types=types)
+    assert page_path("person", "casey-novak", types={}) == "people/casey-novak.md"
+
+
+def test_page_path_reads_the_declared_types_from_the_config(tmp_path, monkeypatch):
+    cfg = tmp_path / "declared.json"
+    cfg.write_text(json.dumps({"brain_dir": str(tmp_path / "brain"), "owner_name": "T", "timezone": "UTC",
+                               "types": {"decision": {"folder": "decisions"}, "problem": None}}), encoding="utf-8")
+    monkeypatch.setenv("MANIFOLD_CONFIG", str(cfg))
+    assert page_path("decision", "Move the cutover") == "decisions/move-the-cutover.md"
+    assert page_path("offering", "starter-review") == "offerings/starter-review.md"       # a default declaration
+    with pytest.raises(ValueError, match="unknown page type: problem"):                   # removed by this config
+        page_path("problem", "pilots-stall")
 
 
 def test_parse_legacy_session_page():

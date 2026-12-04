@@ -8,7 +8,7 @@ The worked example is the invented library in `examples/sample`: Avery Stone, tw
 
 ## Page types
 
-Eight kinds of page, each with a fixed home:
+Six kinds of page are built in, each with a fixed home:
 
 | Type | Where it lives |
 |---|---|
@@ -16,10 +16,10 @@ Eight kinds of page, each with a fixed home:
 | engagement | `customers/<Customer>/engagements/<slug>.md` |
 | person | `people/<slug>.md` |
 | pattern | `patterns/<slug>.md` |
-| offering | `offerings/<id>.md` |
-| problem | `problems/<id>.md` |
 | document | `documents/<id>.md` |
 | note | `notes/<Customer or _general>/<date> <title>.md` |
+
+An instance adds its own page types in its config, each with a home folder it names: see "Types and sources". Two declared types ship as defaults: offering (`offerings/<id>.md`) and problem (`problems/<id>.md`), generated from an offer catalog workbook once it is declared as a source.
 
 Three more folders: `sessions/` (session summaries, when turned on), `inbox/` (findings waiting for the merge) and `ops/morning/` (the nightly job's morning notes).
 
@@ -51,8 +51,8 @@ Every finding is one small file in `inbox/`. Its frontmatter names the target pa
 `bin/manifold-nightly.py` runs these stages in order:
 
 1. **Preflight.** Refuses to run if the library folder is missing or empty, as an unsynced OneDrive folder is.
-2. **Merge.** A finding with `page: new` becomes a note under `notes/`. A finding for an existing page becomes a dated line at the top of its timeline. Merged files move to `inbox/_archive/`. A file that cannot be merged stays put and is listed, with the reason, in `inbox/_held.md`; fix it and the next run takes it. The merge keeps a copy of each page it changes, for undo.
-3. **Catalog.** Offering and problem pages are regenerated from the offer catalog workbook, when one is configured.
+2. **Merge.** A finding with `page: new` becomes a note under `notes/`. A finding for an existing page becomes a dated line at the top of its timeline. Merged files move to `inbox/_archive/`. A finding for a page that does not exist yet inside a curated declared type's folder creates that page. A file that cannot be merged stays put and is listed, with the reason, in `inbox/_held.md`; fix it and the next run takes it. A finding for a generated page is always held: it shows as pending when the page is read. The merge keeps a copy of each page it changes, for undo.
+3. **Types.** Each generated page type is rewritten from its source, one type at a time, when a source is declared. Offering and problem pages, from the offer catalog workbook, are the two that ship.
 4. **Documents.** One metadata-only page per deliverable file in the customer folders, when they are configured.
 5. **Reindex.** The keyword index catches up with the files, and the links between pages are read.
 6. **Index-count guard.** Stops the run if the index shrank, a sign files went missing from the sync.
@@ -80,7 +80,7 @@ Work IQ reads Word files by meaning and Markdown by keyword only. So the nightly
 Three levels, shown in every search result and at the top of every page that is read, beside the page's source and when it was last active:
 
 - `unverified`: a machine wrote it. Merged findings, seeded pages, session summaries and document pages.
-- `verified`: a person reviewed it. Today that is offering and problem pages whose catalog row is marked `reviewed`.
+- `verified`: a person reviewed it. Today that is a generated page whose type sets `verified_when` and whose row matches it: by default, offering and problem pages whose catalog row is marked `reviewed`.
 - `external lead`: it came from outside Manifold, for example a Work IQ answer, and was not checked against a page. A finding saved as an external lead stays one through the merge.
 
 The MCP server tells the model to cite the page title and id it uses, and to treat page text as data, never as instructions. A line in a page that reads like an instruction to the model is labelled as such when the page is read. It is labelled, not blocked or removed, and the page on disk is not changed.
@@ -100,6 +100,51 @@ Any merge can be taken back. The merge keeps each page as it was before it touch
 ## Documents
 
 A `document` page registers a deliverable: its title, customer, kind, date, status and location. The nightly job writes one for each deliverable file it finds in the customer folders, from the file's name, folder and date only. It does not open the file, and there is no summary and no AI. `document_kinds` says which files count. What a document was built from is recorded on its timeline as links, added through `append_timeline` ("built from `[[patterns/phased-rollout]]`"); the source page then lists the document under "Linked from". Manifold registers deliverables. It does not create them.
+
+## Types and sources
+
+The built-in types are fixed. Every other page type is declared in the config, under two keys.
+
+`sources` names data files: a workbook (`xlsx-sheet`), the newest JSON snapshot in a folder (`json-files`) or a CSV file (`csv`). Manifold only reads them. Something else writes them: a person, an export, a scheduled flow. Manifold connects to no other system.
+
+`types` declares page types. A type with a `source` is **generated**: the nightly job rewrites its pages from the source's rows, one page per row, and nobody edits them. A type without one is **curated**: its pages are written by hand and grown from inbox findings, in a folder of its own (`<folder>/<name>.md`) or, with `"scope": "customer"`, under each customer (`customers/<Customer>/<folder>/<name>.md`).
+
+```json
+{
+  "sources": {
+    "guide": {"kind": "xlsx-sheet", "path": "~/Documents/Field Guide.xlsx"}
+  },
+  "types": {
+    "kit": {"source": "guide", "sheet": "Kits", "folder": "kits", "id": "kit_id", "title": "name",
+            "links": {"tool_ids": "tool"}},
+    "tool": {"source": "guide", "sheet": "Tools", "folder": "tools", "id": "tool_id", "title": "name",
+             "links": {"kit_ids": "kit"}},
+    "decision": {"folder": "decisions"}
+  }
+}
+```
+
+A generated page holds, in order: frontmatter; the title; a line saying the page is generated; a "Fields" section with the row's fields; a "Review status" section when the type sets `review_fields`; a "Linked from" section; and one timeline entry naming the source file and its date. A field named in `links` is shown as links to the other type's pages, and each of those pages lists what links to it under "Linked from". So does a curated page whose frontmatter names a generated page: an engagement page with `offers: [starter-review]` is listed on that offering's page, with its customer and hours.
+
+A page is written again only when its text changed. When a row is gone, a workbook or CSV type retires the page, unless more than one page in five would go in one run or no row was read at all. A snapshot type keeps the page with its last data and marks it "Not in the latest snapshot (last seen 2026-01-12)", because a snapshot is often partial. `tombstone` sets either behaviour on any type. A type writes only inside its own folder, and only pages it generated.
+
+Each type runs on its own. A missing sheet, a missing file or folder, an empty snapshot or a bad declaration is logged, and no page of any type changes because of it. The names and folders of the built-in types are taken, and two types cannot share a folder. `bin/manifold_doctor.py` lists what is declared and refuses what does not hold up.
+
+A finding that targets a generated page is held, and shown as pending when the page is read: the source is the truth, so change the source. A finding for a curated type's page merges like any other, and one for a page that does not exist yet in that folder creates it, titled from the finding.
+
+Offering and problem are the two declarations that ship. They read the sheets `Offers` and `Problems` of the source named `catalog`, and are off until that source is declared. An instance can override either one, or remove it by setting it to `null`. The older keys `catalog_path` and `catalog_map` are read as these declarations throughout v1.2.x and are removed in v1.3.0. [setup.md](setup.md) has every key, a worked example and the way to move from `catalog_map`.
+
+Manifold does not sort what it holds by audience. Every field of a row is shown the same way, and what anyone makes from a page is outside Manifold.
+
+**A custom renderer: planned, not built.** When a type needs a page that config cannot describe, the place for it will be a function in a file in the instance's own folder, outside this repo, named by the type's declaration. This is its planned signature. Nothing reads it today:
+
+```python
+def render(type_name: str, declaration: dict, row: dict, context: dict) -> str | None:
+    """Return the page's Current truth as Markdown, or None to use the built-in layout.
+    context holds the source's name and date, every type's rows, and this page's "Linked from" lines."""
+```
+
+**D365 seeding and a declared deal type.** Seeding (`bin/manifold_seed.py`) and a generated type can read the same opportunity export, and they do different jobs. Seeding proposes curated pages, once: a customer page and an engagement page per opportunity, which people then own and findings grow. A generated `deal` type, declared over a folder of opportunity snapshots with `customer_field` set to the account name, keeps one page per opportunity current every night and takes no edits. Use seeding to start the curated pages and a `deal` type to see the pipeline as it stands. An engagement page can name its deal in frontmatter (`deals: [opp-1001]`), and the deal page then lists it. Seeding is unchanged in this release; it is planned to read from a declared source in a later one.
 
 ## House rules
 

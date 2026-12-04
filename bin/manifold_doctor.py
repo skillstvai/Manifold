@@ -5,6 +5,8 @@
 
 Reads the config and the two Claude Code files that hold user-level settings, and reports:
   - whether the library folder is there, and the mirror folder when mirror_dir is set;
+  - the declared sources and types: whether each source's file or folder is there, and every declaration
+    that is refused (a built-in or shared name or folder, a link to a type that is not declared, an unknown key);
   - whether a Work IQ MCP server is registered for every project (user scope);
   - whether its ask and list_agents tools are pre-approved, and whether anything more is.
 It reads files only. It never starts Work IQ and never asks it anything: the live test question is a step on
@@ -13,8 +15,8 @@ the setup page, because only you, signed in, can ask it.
 Where it looks: <claude_config_dir>/.claude.json and <claude_config_dir>/settings.json when the config (or the
 CLAUDE_CONFIG_DIR variable) names a Claude config folder; otherwise .claude.json and .claude/settings.json in
 your home folder. A server registered for one project only is not seen.
-Exit codes: 0 Work IQ is registered and both tools are pre-approved, 1 something is missing, 2 the config could
-not be read.
+Exit codes: 0 Work IQ is registered, both tools are pre-approved and no declaration is refused, 1 something is
+missing or a declaration is refused, 2 the config could not be read.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import manifold_config  # noqa: E402
+import manifold_declare  # noqa: E402
 
 NEEDED = ("ask", "list_agents")
 
@@ -82,6 +85,32 @@ def check_workiq(cfg: dict, environ=None, home=None) -> dict:
     return out
 
 
+def check_declarations(cfg: dict) -> tuple:
+    """(lines to print about the declared sources and types, how many declarations are refused)."""
+    d = manifold_declare.declared(cfg)
+    lines = []
+    for name, conf in d.sources.items():
+        where = Path(str(conf.get("path") or conf.get("folder")))
+        there = where.is_dir() if conf["kind"] == "json-files" else where.is_file()
+        lines.append("source %s (%s): %s (%s)" % (name, conf["kind"], where, "found" if there else "NOT FOUND; is it synced?"))
+    if not d.sources:
+        lines.append("sources: none declared")
+    for name, t in d.types.items():
+        if t["kind"] == "curated":
+            home = "customers/<customer>/%s/" % t["folder"] if t["scope"] == "customer" else "%s/" % t["folder"]
+            lines.append("type %s: curated, in %s" % (name, home))
+        elif t["active"]:
+            sheet = ", sheet %s" % t["sheet"] if t.get("sheet") else ""
+            lines.append("type %s: generated from source %s%s, into %s/" % (name, t["source"], sheet, t["folder"]))
+        else:
+            lines.append("type %s: off (its source %s is not declared)" % (name, t["source"]))
+    if not d.types:
+        lines.append("types: none declared")
+    lines += ["refused: %s" % p for p in d.problems]
+    lines += ["note: %s" % n for n in d.notices]
+    return lines, len(d.problems)
+
+
 def report(cfg: dict, environ=None, home=None) -> tuple:
     """(lines to print, exit code)."""
     lines = []
@@ -95,6 +124,8 @@ def report(cfg: dict, environ=None, home=None) -> tuple:
             lines.append("mirror: %s (not there yet; the nightly job creates it)" % mirror)
     else:
         lines.append("mirror: off (mirror_dir is not set). Work IQ reads Markdown by keyword only, so set it for semantic search.")
+    declared_lines, refused = check_declarations(cfg)
+    lines += declared_lines
     w = check_workiq(cfg, environ, home)
     for label, path, problem in (("servers", w["servers_file"], w["servers_problem"]),
                                  ("settings", w["settings_file"], w["settings_problem"])):
@@ -117,7 +148,7 @@ def report(cfg: dict, environ=None, home=None) -> tuple:
                          "Work IQ; approve the two read tools and nothing else."
                          % (", ".join(w["extra"]) or "the whole server"))
     lines.append("The doctor does not call Work IQ. To finish, ask one live question: docs/setup.md, \"Work IQ\".")
-    return lines, 0 if w["ok"] else 1
+    return lines, 0 if w["ok"] and not refused else 1
 
 
 def main(argv=None) -> int:

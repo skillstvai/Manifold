@@ -1,4 +1,4 @@
-# Offer catalog adapter only. Leave it out if catalog_path is not set.
+# Workbook sources only (kind xlsx-sheet). Leave it out if no source is a workbook.
 openpyxl>=3.1
 # Windows has no system timezone database.
 tzdata; sys_platform == "win32"

@@ -14,7 +14,25 @@
   "d365_org": "https://example.crm.dynamics.com",
   "role_field": "owner_role",
   "known_domains": {"Fabrikam Inc": ["fabrikam.example"]},
-  "catalog_path": "~/OneDrive - Contoso/Documents/Offer Catalog.xlsx",
+  "sources": {
+    "catalog": {"kind": "xlsx-sheet", "path": "~/OneDrive - Contoso/Documents/Offer Catalog.xlsx"},
+    "guide": {"kind": "xlsx-sheet", "path": "~/OneDrive - Contoso/Documents/Field Guide.xlsx"},
+    "orders": {"kind": "json-files", "folder": "~/OneDrive - Contoso/Documents/orders", "pattern": "orders-*.json",
+               "records": "value", "stale_days": 7},
+    "venues": {"kind": "csv", "path": "~/OneDrive - Contoso/Documents/venues.csv"}
+  },
+  "types": {
+    "kit": {"source": "guide", "sheet": "Kits", "folder": "kits", "id": "kit_id", "title": "name",
+            "aliases": ["name"], "links": {"tool_ids": "tool"}},
+    "tool": {"source": "guide", "sheet": "Tools", "folder": "tools", "id": "tool_id", "title": "name",
+             "links": {"kit_ids": "kit"}},
+    "order": {"source": "orders", "folder": "orders", "id": "order_id", "title": "title",
+              "links": {"kit": "kit"}, "customer_field": "buyer"},
+    "venue": {"source": "venues", "folder": "venues", "id": "venue_id", "title": "name"},
+    "decision": {"folder": "decisions"},
+    "risk": {"folder": "risks", "scope": "customer"}
+  },
+  "catalog_path": "",
   "catalog_map": {},
   "stores": [{"path": "~/.claude/projects", "label": "default"}],
   "capture_scope": ["~/.claude/projects"],

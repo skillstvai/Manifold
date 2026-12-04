@@ -63,3 +63,10 @@ def test_a_duplicate_finding_is_called_already_on_the_page(brain_root):
     dup = [MergeAction(finding="c.md", page="customers/Fabrikam/customer.md", kind="duplicate", entry="- x")]
     text = write(brain_root, actions=dup, new_pages=[]).read_text(encoding="utf-8")
     assert "- `c.md` to customers/Fabrikam/customer.md (already on the page)" in text
+
+
+def test_a_page_the_merge_created_is_listed_as_a_new_page(brain_root):
+    act = MergeAction(finding="2026-11-24-091500-chat-pilot.md", page="decisions/pilot-first.md", kind="page", created=True)
+    note = write(brain_root, actions=[act], new_pages=["decisions/pilot-first.md"]).read_text(encoding="utf-8")
+    assert "- `2026-11-24-091500-chat-pilot.md` to decisions/pilot-first.md (new page)" in note
+    assert "### New pages (1)\n- decisions/pilot-first.md" in note

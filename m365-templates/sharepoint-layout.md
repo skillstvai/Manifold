@@ -20,6 +20,7 @@ The library `{{LIBRARY_NAME}}` on `{{SITE_URL}}`, owned by `{{OWNER_NAME}}`. Its
   patterns/             approaches that worked, written once and reused
   offerings/            generated from the offer catalog
   problems/             generated from the offer catalog
+  decisions/            an example: one folder for each page type you declare in the config
   notes/                dated notes, one folder per customer plus _general
   documents/            one page per deliverable file in the customer folders
   sessions/             Claude Code session summaries
@@ -38,7 +39,8 @@ Beside it, not inside it: `{{MIRROR_FOLDER}}`, a folder in a library Work IQ ind
 |---|---|---|
 | `customers/`, `people/`, `patterns/`, `notes/` | yes, by hand, keeping the page shape (frontmatter, `## Current truth`, the timeline marker, `## Timeline`) | the nightly merge adds timeline lines and new notes; seeding creates customer and engagement pages |
 | `inbox/` | any surface may add one finding file; never edit or delete another's | the nightly merge reads it, moves merged files to `_archive/` and lists held ones in `_held.md` |
-| `offerings/`, `problems/` | no: change the offer catalog instead | the nightly merge, from the catalog |
+| `offerings/`, `problems/` and the folder of any other generated type | no: change the source instead | the nightly merge, from the type's source |
+| the folder of a curated declared type, such as `decisions/` | yes, by hand, keeping the page shape | the nightly merge adds timeline lines, and creates a page that a finding names |
 | `sessions/` | no | session summaries |
 | `inbox/_archive/`, `ops/morning/`, `documents/` | no (add what a document was built from through Claude Code, not by hand) | the nightly merge only |
 | `{{MIRROR_FOLDER}}` | no | the nightly merge only; the pages are the source of truth |

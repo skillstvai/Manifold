@@ -450,16 +450,11 @@ def main():
     if not a.dry_run:
         import manifold_pages
         mcfg = manifold_pages.load_config()
-        if mcfg.get("catalog_path"):
-            try:
-                import manifold_catalog
-                rep = manifold_catalog.generate(Path(mcfg["brain_dir"]), Path(mcfg["catalog_path"]))
-                log("catalog: written %d, unchanged %d, tombstoned %d, warnings %d" % (
-                    len(rep.written), rep.unchanged, len(rep.tombstoned), len(rep.warnings)))
-                for w in rep.warnings:
-                    log("catalog warning: %s" % w)
-            except Exception as e:
-                log("catalog generation failed: %r" % e)
+        try:
+            import manifold_types
+            manifold_types.stage(Path(mcfg["brain_dir"]), mcfg, log, nightly=False)   # silent when no type has a source
+        except Exception as e:
+            log("types: failed (%r)" % e)
     return 0
 
 if __name__ == "__main__":

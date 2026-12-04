@@ -102,13 +102,15 @@ def test_empty_brain_dir_exits_2_and_index_untouched(tmp_path):
     assert e.rows() == before and before
 
 
-def test_full_run_merges_catalogs_reindexes_in_order(tmp_path):
+def test_full_run_merges_generates_reindexes_in_order(tmp_path):
     e = Env(tmp_path).seed()
     r = e.run()
     assert r.returncode == 0, r.stdout + r.stderr
     log = e.log.read_text()
-    idx = [log.index(k) for k in ("merge:", "catalog:", "documents:", "reindex:", "mirror:", "morning note:")]
+    idx = [log.index(k) for k in ("merge:", "types:", "documents:", "reindex:", "mirror:", "morning note:")]
     assert idx == sorted(idx), log
+    assert "types: offering: written 2, unchanged 0, retired 0, warnings 0" in log
+    assert "types: problem: written 1, unchanged 0, retired 0, warnings 0" in log
     gone = "le" + "ak"                # the removed check, named so this file can say it is absent
     assert gone not in log.lower() and not (e.root / "ops" / (gone + "-check")).exists()
     assert len(list((e.root / "notes" / "_general").glob("*.md"))) == 2
@@ -118,13 +120,83 @@ def test_full_run_merges_catalogs_reindexes_in_order(tmp_path):
     assert e.rows() == _indexable(e.root)
 
 
-def test_failing_catalog_is_logged_and_reindex_still_runs(tmp_path):
+def test_a_source_that_is_not_there_is_logged_and_reindex_still_runs(tmp_path):
     e = Env(tmp_path, catalog=False).seed()
     r = e.run()
     assert r.returncode == 0, r.stdout + r.stderr
     log = e.log.read_text()
-    assert "catalog: failed" in log and "reindex:" in log
+    assert "types: offering: skipped (FileNotFoundError" in log and "types: problem: skipped (FileNotFoundError" in log
+    assert "reindex:" in log and not (e.root / "offerings").exists()
     assert e.rows() == _indexable(e.root)
+
+
+def test_catalog_path_is_read_as_a_source_with_a_notice_on_every_run(tmp_path):
+    e = Env(tmp_path, catalog_map={"restricted_tag": "partner-only"}).seed(findings=False)
+    assert e.run().returncode == 0 and e.run().returncode == 0
+    log = e.log.read_text()
+    assert log.count("types: catalog_path and catalog_map are read as the source \"catalog\"") == 2
+    assert log.count("removed in v1.3.0") == 2
+    assert log.count("types: catalog_map.restricted_tag is not read in v1.2 and is ignored") == 2
+    assert "types: offering: written 0, unchanged 2, retired 0, warnings 0" in log
+
+
+def test_declared_types_run_one_by_one_and_their_pages_are_indexed_and_mirrored(tmp_path):
+    pytest.importorskip("docx")
+    from fixtures.make_sources import make_all
+    mirror = tmp_path / "Mirror"
+    keys = make_all(tmp_path / "data")
+    keys["types"].update(decision={"folder": "decisions"}, risk={"folder": "risks", "scope": "customer"})
+    e = Env(tmp_path, mirror_dir=str(mirror), **keys).seed(findings=False)
+    for rel in ("decisions/move-the-cutover.md", "customers/Fabrikam/risks/late-data.md"):
+        p = e.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(render_page(Page(fm={"type": rel.split("/")[-2][:-1], "status": "unverified",
+                                          "customer": "Fabrikam" if "Fabrikam" in rel else "_general"},
+                                      title=p.stem, truth="- written by hand")), encoding="utf-8")
+    (tmp_path / "data" / "venues.csv").unlink()
+    r = e.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = e.log.read_text()
+    for name in ("offering", "problem", "kit", "tool", "order"):
+        assert "types: %s: written" % name in log, name
+    assert "types: venue: skipped (FileNotFoundError" in log and "its pages were left as they are" in log
+    rows = e.rows()
+    for rel in ("kits/trail-kit.md", "tools/compass.md", "orders/ord-1.md", "decisions/move-the-cutover.md",
+                "customers/Fabrikam/risks/late-data.md"):
+        assert rel in rows, rel
+    assert rows == _indexable(e.root)
+    names = sorted(p.name for p in mirror.iterdir())
+    for name in ("kits ~ trail-kit.md.docx", "orders ~ ord-1.md.docx", "decisions ~ move-the-cutover.md.docx",
+                 "customers ~ Fabrikam ~ risks ~ late-data.md.docx"):
+        assert name in names, name
+    (e.root / "kits" / "trail-kit.md").unlink()                       # pages in a declared folder count in the guard
+    (e.root / "kits" / "camp-kit.md").unlink()
+    (tmp_path / "data" / "Field Guide.xlsx").unlink()                 # and nothing writes them again this run
+    r = e.run()
+    assert r.returncode == 3 and "ERROR index shrank from" in e.log.read_text(), r.stdout + r.stderr
+
+
+def test_a_finding_grows_a_curated_declared_type_in_the_same_run(tmp_path):
+    e = Env(tmp_path, types={"decision": {"folder": "decisions"}, "risk": {"folder": "risks", "scope": "customer"}}).seed(findings=False)
+    inbox = e.root / "inbox"
+    inbox.mkdir(parents=True)
+    for name, page, customer, title in (("2026-11-24-090000-chat-freeze.md", "decisions/change-freeze.md", "_general", "Change freeze"),
+                                        ("2026-11-24-091500-chat-tenant.md", "customers/fabrikam/Risks/no-test-tenant.md", "Fabrikam",
+                                         "No test tenant"),
+                                        ("2026-11-24-093000-chat-offer.md", "offerings/starter-review.md", "_general", "Price note")):
+        (inbox / name).write_text("---\ntype: inbox-finding\nstatus: unverified\npage: %s\ncustomer: %s\nsurface: chat\n"
+                                  "source: test\ncreated: 2026-11-24 09:00\n---\n\n# %s\n\nA fact to keep.\n" % (page, customer, title),
+                                  encoding="utf-8")
+    r = e.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = e.log.read_text()
+    assert "merge: merged 2, held 1, archived 2, errors 0" in log
+    assert "held: 2026-11-24-093000-chat-offer.md (not a mergeable area: offerings/starter-review.md)" in log
+    rows = e.rows()
+    assert "decisions/change-freeze.md" in rows and "customers/Fabrikam/risks/no-test-tenant.md" in rows
+    note = (e.root / "ops" / "morning" / (_today() + ".md")).read_text(encoding="utf-8")
+    assert "to decisions/change-freeze.md (new page)" in note and "### New pages (2)" in note
+    assert (inbox / "2026-11-24-093000-chat-offer.md").exists()          # held: it shows as pending on the page
 
 
 def test_shrinking_index_exits_3(tmp_path):

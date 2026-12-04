@@ -1,44 +1,27 @@
-"""Builds a small Offer Catalog workbook with header fills, and engagement page helpers."""
+"""Builds a small Offer Catalog workbook, and engagement page helpers. Every name and record is made up."""
 from pathlib import Path
 
 import openpyxl
-from openpyxl.styles import PatternFill
 
 from manifold_pages import Page, render_page
 
-FILL = {"C": "1F2A44", "I": "595959", "C/I": "7F6000"}
-
-OFFER_COLS = [("offer_id", "I"), ("group", "I"), ("name", "C"), ("short_name", "C"), ("problem_ids", "C"),
-              ("how_it_works", "C"), ("pairs_with", "C"), ("price", "I"), ("related_ids", "I"),
-              ("proof_ids", "C/I"), ("restricted", "I"), ("status", "I"), ("open_issues", "I")]
-PROBLEM_COLS = [("problem_id", "I"), ("customer_quote", "C"), ("why_it_matters", "C"),
-                ("start_offer_ids", "C"), ("proof_ids", "C"), ("open_issues", "I")]
-PROOF_COLS = [("proof_id", "I"), ("statement", "C"), ("approved_for_customer", "I"), ("retired", "I")]
+OFFER_COLS = ["offer_id", "group", "name", "short_name", "problem_ids", "how_it_works", "pairs_with", "price",
+              "related_ids", "proof_ids", "status", "open_issues"]
+PROBLEM_COLS = ["problem_id", "customer_quote", "why_it_matters", "start_offer_ids", "proof_ids", "open_issues"]
+PROOF_COLS = ["proof_id", "statement"]
 
 
-def _header(ws, cols):
-    for i, (name, vis) in enumerate(cols, 1):
-        c = ws.cell(row=1, column=i, value=name)
-        rgb = vis if len(vis) == 6 and vis not in FILL else FILL[vis]
-        c.fill = PatternFill("solid", fgColor="00" + rgb)
-
-
-def make_catalog(tmp_path, extra_column=None, proof=None, drop_offer=None, blank_id_row=False,
-                 status="Unreviewed", restricted=None, restricted_rows=()) -> Path:
-    """restricted: {offer_id: text} for the restricted column. restricted_rows: offer_ids listed on the
-    "Restricted" sheet, or None to leave that sheet out of the workbook."""
-    restricted = restricted or {}
-    proof = proof if proof is not None else [("p-ok", "yes", "no")]
+def make_catalog(tmp_path, proof=("p-ok",), drop_offer=None, blank_id_row=False, status="Unreviewed") -> Path:
+    """proof: the ids on the Proof sheet, which the first offer lists in its proof_ids."""
     wb = openpyxl.Workbook()
     wb.active.title = "Read Me"
-    offers_cols = list(OFFER_COLS) + ([extra_column] if extra_column else [])
     ws = wb.create_sheet("Offers")
-    _header(ws, [(n, v) for n, v in offers_cols])
+    ws.append(OFFER_COLS)
     rows = [
         {"offer_id": "starter-review", "group": "Advisory", "name": "Starter Review", "short_name": "Starter",
          "problem_ids": "pilots-stall", "how_it_works": "Assess\nAlign", "pairs_with": "planning-workshop",
          "price": "$25K fixed", "related_ids": "REF-0302; REF-0309",
-         "proof_ids": "; ".join(p[0] for p in proof), "status": status, "open_issues": "not yet validated"},
+         "proof_ids": "; ".join(proof), "status": status, "open_issues": "not yet validated"},
         {"offer_id": "planning-workshop", "group": "Advisory", "name": "Planning Workshop", "short_name": "Workshop",
          "price": "$10K fixed", "status": "Unreviewed"},
     ]
@@ -47,22 +30,15 @@ def make_catalog(tmp_path, extra_column=None, proof=None, drop_offer=None, blank
     if blank_id_row:
         rows.append({"name": "No id here"})
     for r in rows:
-        if r.get("offer_id") in restricted:
-            r["restricted"] = restricted[r["offer_id"]]
-        ws.append([r.get(n) for n, _ in offers_cols])
+        ws.append([r.get(n) for n in OFFER_COLS])
     wp = wb.create_sheet("Problems")
-    _header(wp, PROBLEM_COLS)
+    wp.append(PROBLEM_COLS)
     wp.append(["pilots-stall", "Our pilots never reach production.", "Pilots stall without a shared view.",
                "starter-review", "", "none"])
     wr = wb.create_sheet("Proof")
-    _header(wr, PROOF_COLS)
-    for pid, ok, retired in proof:
-        wr.append([pid, f"{pid} statement", ok, retired])
-    if restricted_rows is not None:
-        wf = wb.create_sheet("Restricted")
-        _header(wf, [("offer_id", "I"), ("note", "I")])
-        for oid in restricted_rows:
-            wf.append([oid, "partner terms"])
+    wr.append(PROOF_COLS)
+    for pid in proof:
+        wr.append([pid, f"{pid} statement"])
     path = Path(tmp_path) / "Offer Catalog.xlsx"
     wb.save(path)
     return path

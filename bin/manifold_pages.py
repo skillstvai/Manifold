@@ -59,18 +59,29 @@ def person_slug(full_name: str) -> str:
     return slugify(full_name)
 
 
-def page_path(page_type: str, key: str, customer: str | None = None) -> str:
+def page_path(page_type: str, key: str, customer: str | None = None, types: dict | None = None) -> str:
+    """Where a page of this type lives. A declared type's home folder comes from its declaration: pass the
+    declared types as `types`, or leave it out and they are read from the config."""
     if page_type == "customer":
         return f"customers/{safe_segment(key)}/customer.md"
     if page_type == "engagement":
         if not customer:
             raise ValueError("engagement pages need a customer")
         return f"customers/{safe_segment(customer)}/engagements/{slugify(key)}.md"
-    homes = {"person": "people", "offering": "offerings", "problem": "problems", "pattern": "patterns",
-             "document": "documents"}
+    homes = {"person": "people", "pattern": "patterns", "document": "documents"}
     if page_type in homes:
         return f"{homes[page_type]}/{slugify(key)}.md"
-    raise ValueError(f"unknown page type: {page_type}")
+    if types is None:
+        import manifold_declare
+        types = manifold_declare.declared(load_config()).types
+    declaration = types.get(page_type)
+    if declaration is None:
+        raise ValueError(f"unknown page type: {page_type}")
+    if declaration.get("scope") == "customer":
+        if not customer:
+            raise ValueError(f"{page_type} pages need a customer")
+        return f"customers/{safe_segment(customer)}/{declaration['folder']}/{slugify(key)}.md"
+    return f"{declaration['folder']}/{slugify(key)}.md"
 
 
 @dataclass

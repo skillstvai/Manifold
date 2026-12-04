@@ -1,7 +1,7 @@
 """Manifold settings: one JSON file, named by the MANIFOLD_CONFIG environment variable.
 
 Required: brain_dir, owner_name, timezone. Everything else has a default, and every optional
-adapter (customer folders and the customer map, D365 seeding, the offer catalog, session summaries,
+adapter (customer folders and the customer map, D365 seeding, declared sources and types, session summaries,
 transcript capture) is off until its key is set.
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import manifold_declare
 from manifold_texts import DEFAULT_TEXTS
 
 REQUIRED = ("brain_dir", "owner_name", "timezone")
@@ -30,8 +31,10 @@ DEFAULTS = {
     "d365_org": None,                    # adapter: D365 seeding, for example https://example.crm.dynamics.com
     "role_field": "owner_role",          # the D365 export field holding the owner's role on an opportunity
     "known_domains": {},                 # customer folder name -> list of email domains, used by --propose-map
-    "catalog_path": None,                # adapter: the offer catalog workbook
-    "catalog_map": {},                   # adapter: your own names for the catalog's sheets and columns (manifold_catalog.DEFAULT_MAP)
+    "sources": {},                       # adapter: data files that generated types read (manifold_declare)
+    "types": {},                         # adapter: your own page types, generated or curated (manifold_declare)
+    "catalog_path": None,                # until v1.3.0: read as the source "catalog"; use sources instead
+    "catalog_map": {},                   # until v1.3.0: laid over the offering and problem types; use types instead
     "stores": [],                        # adapter: Claude Code transcript folders to summarize (brain-sync)
     "capture_scope": [],                 # adapter: transcript folders brain-capture may copy from; empty is off
     "exclude_projects_containing": [],   # project-folder fragments never summarized or captured
@@ -92,6 +95,11 @@ def load_config(path: Path | None = None) -> dict:
     for k in PATH_KEYS:
         if cfg.get(k):
             cfg[k] = expand(cfg[k])
+    if isinstance(cfg.get("sources"), dict):
+        for conf in cfg["sources"].values():
+            for k in ("path", "folder"):
+                if isinstance(conf, dict) and conf.get(k):
+                    conf[k] = expand(conf[k])
     return cfg
 
 
@@ -110,6 +118,9 @@ def tz_suffix(cfg: dict | None = None) -> str:
 
 def text(cfg: dict, name: str) -> str:
     template = (cfg.get("texts") or {}).get(name) or DEFAULT_TEXTS[name]
+    if "{page_types}" in template:
+        names = manifold_declare.page_types(cfg)
+        template = template.replace("{page_types}", ", ".join(names[:-1]) + " and " + names[-1])
     return (template.replace("{owner_name}", str(cfg["owner_name"]))
                     .replace("{org_name}", str(cfg.get("org_name") or DEFAULTS["org_name"])))
 

@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import manifold_doctor as doctor
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -123,3 +125,85 @@ def test_the_command_runs_and_its_exit_code_says_which(tmp_path):
     bad = subprocess.run([sys.executable, str(BIN / "manifold_doctor.py"), "--config", str(tmp_path / "nope.json")],
                          capture_output=True, text=True, timeout=60, env=env)
     assert bad.returncode == 2
+
+
+# ---------------------------------------------------------------- declared sources and types
+
+def ready(tmp_path, **extra):
+    """A config whose Work IQ side is in order, so the exit code speaks for the declarations alone."""
+    return cfg(claude(tmp_path, {"workiq": WORKIQ}, BOTH), **extra)
+
+
+def test_the_doctor_lists_the_declared_sources_and_types(tmp_path):
+    book = tmp_path / "Field Guide.xlsx"
+    book.write_bytes(b"x")
+    (tmp_path / "orders").mkdir()
+    sources = {"guide": {"kind": "xlsx-sheet", "path": str(book)},
+               "orders": {"kind": "json-files", "folder": str(tmp_path / "orders")},
+               "venues": {"kind": "csv", "path": str(tmp_path / "venues.csv")}}
+    types = {"kit": {"source": "guide", "sheet": "Kits", "folder": "kits", "id": "kit_id"},
+             "order": {"source": "orders", "folder": "orders", "id": "order_id"},
+             "decision": {"folder": "decisions"}, "risk": {"folder": "risks", "scope": "customer"}}
+    lines, code = doctor.report(ready(tmp_path, sources=sources, types=types), environ={})
+    assert code == 0
+    for line in ("source guide (xlsx-sheet): %s (found)" % book,
+                 "source orders (json-files): %s (found)" % (tmp_path / "orders"),
+                 "source venues (csv): %s (NOT FOUND; is it synced?)" % (tmp_path / "venues.csv"),
+                 "type offering: off (its source catalog is not declared)",
+                 "type problem: off (its source catalog is not declared)",
+                 "type kit: generated from source guide, sheet Kits, into kits/",
+                 "type order: generated from source orders, into orders/",
+                 "type decision: curated, in decisions/",
+                 "type risk: curated, in customers/<customer>/risks/"):
+        assert line in lines, line
+    assert not [ln for ln in lines if ln.startswith("refused:")]
+
+
+def test_with_nothing_declared_the_doctor_says_so_and_is_not_bothered(tmp_path):
+    lines, code = doctor.report(ready(tmp_path, types={"offering": None, "problem": None}), environ={})
+    assert code == 0 and "sources: none declared" in lines and "types: none declared" in lines
+
+
+def test_the_doctor_refuses_a_declared_folder_that_is_a_built_in_folder(tmp_path):
+    lines, code = doctor.report(ready(tmp_path, types={"contact": {"folder": "people"}}), environ={})
+    assert code == 1 and "refused: type contact: folder people is a built-in folder" in lines
+
+
+@pytest.mark.parametrize("extra, says", [
+    ({"types": {"person": {"folder": "staff"}}}, "refused: type person: person is a built-in type"),
+    ({"types": {"a": {"folder": "shared"}, "b": {"folder": "shared"}}}, "refused: type a: folder shared is also the folder of b"),
+    ({"types": {"service": {"folder": "offerings"}}}, "refused: type service: folder offerings is also the folder of offering"),
+    ({"sources": {"g": {"kind": "csv", "path": "x.csv"}},
+      "types": {"kit": {"source": "g", "folder": "kits", "id": "kit_id", "links": {"tool_ids": "tool"}}}},
+     "refused: type kit: links.tool_ids names tool, which is not a declared type"),
+    ({"types": {"decision": {"folder": "decisions", "colour": "blue"}}},
+     "refused: type decision: unknown key(s) for a curated type: colour"),
+    ({"sources": {"g": {"kind": "csv", "path": "x.csv", "sheet": "A"}}},
+     "refused: source g: unknown key(s) for a csv source: sheet"),
+])
+def test_the_doctor_refuses(tmp_path, extra, says):
+    lines, code = doctor.report(ready(tmp_path, **extra), environ={})
+    assert code == 1 and says in lines
+
+
+def test_the_doctor_notes_the_old_catalog_keys(tmp_path):
+    lines, code = doctor.report(ready(tmp_path, catalog_path=str(tmp_path / "c.xlsx"),
+                                      catalog_map={"restricted_tag": "x"}), environ={})
+    assert code == 0
+    assert "note: " + doctor.manifold_declare.LEGACY_NOTICE in lines
+    assert "note: catalog_map.restricted_tag is not read in v1.2 and is ignored" in lines
+    assert "source catalog (xlsx-sheet): %s (NOT FOUND; is it synced?)" % (tmp_path / "c.xlsx") in lines
+    assert "type offering: generated from source catalog, sheet Offers, into offerings/" in lines
+
+
+def test_a_refused_declaration_fails_the_command(tmp_path):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    folder = claude(tmp_path, {"workiq": WORKIQ}, BOTH)
+    path = tmp_path / "doctor declared.json"
+    path.write_text(json.dumps(cfg(folder, brain_dir=str(lib), state_dir=str(tmp_path / "state"),
+                                   types={"contact": {"folder": "people"}})), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("MANIFOLD_CONFIG", "CLAUDE_CONFIG_DIR")}
+    r = subprocess.run([sys.executable, str(BIN / "manifold_doctor.py"), "--config", str(path)],
+                       capture_output=True, text=True, timeout=60, env=env)
+    assert r.returncode == 1 and "refused: type contact: folder people is a built-in folder" in r.stdout

@@ -63,6 +63,7 @@ def test_every_adapter_is_off_by_default(tmp_path):
     for key in ("customers_dir", "customer_map_path", "d365_org", "catalog_path", "archive_dir", "claude_config_dir"):
         assert cfg[key] is None, key
     assert cfg["stores"] == [] and cfg["capture_scope"] == [] and cfg["known_domains"] == {}
+    assert cfg["sources"] == {} and cfg["types"] == {} and cfg["catalog_map"] == {}
 
 
 def test_defaults_are_not_shared_between_loads(tmp_path):
@@ -105,6 +106,8 @@ def test_tz_and_suffix(tmp_path):
 def test_text_fills_owner_and_org(tmp_path):
     cfg = mc.load_config(write(tmp_path, org_name="Contoso Ltd"))
     assert "Avery Stone's second brain" in mc.text(cfg, "mcp_instructions")
+    assert "Page types: customer, engagement, person, pattern, document, note, offering and problem. " in mc.text(cfg, "mcp_instructions")
+    assert "(Markdown pages: customer, engagement, person, pattern, document, note, offering and problem pages, plus inbox findings)" in mc.text(cfg, "mcp_search")
     assert mc.text(cfg, "catalog_boilerplate").startswith("> Generated from Contoso Ltd's offer catalog.")
     assert "Avery Stone and Claude" in mc.text(cfg, "summary_prompt")
 
@@ -121,10 +124,11 @@ def test_unknown_text_name_raises(tmp_path):
 
 def test_default_texts_name_nobody():
     for name, body in DEFAULT_TEXTS.items():
-        left = re.sub(r"\{owner_name\}|\{org_name\}", "", body)
+        left = re.sub(r"\{owner_name\}|\{org_name\}|\{page_types\}", "", body)
         assert "{" not in left, name
     assert {"mcp_instructions", "mcp_search", "mcp_search_private", "search_weak", "mcp_remember", "mcp_append_timeline",
-            "remember_source", "timeline_source", "summary_prompt", "catalog_boilerplate"} == set(DEFAULT_TEXTS)
+            "remember_source", "timeline_source", "summary_prompt", "catalog_boilerplate",
+            "generated_boilerplate"} == set(DEFAULT_TEXTS)
 
 
 def test_store_list_forms(tmp_path):

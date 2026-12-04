@@ -31,7 +31,7 @@ from manifold_merge import _atomic_write, load_undone, save_undone  # noqa: E402
 from manifold_pages import load_config, parse_page, render_page, revision, tz  # noqa: E402
 
 
-KIND_SHOWN = {"timeline": "timeline line", "duplicate": "already on the page"}
+KIND_SHOWN = {"timeline": "timeline line", "duplicate": "already on the page", "page": "new page"}
 
 
 class UndoError(Exception):
@@ -91,12 +91,13 @@ def undo(root, state_dir, name: str, today=None) -> str:
     elif a["kind"] == "duplicate":
         what = "left %s as it is (the line was already on the page when this finding merged)" % a["page"]
     elif a.get("created"):
+        made = "page" if a["kind"] == "page" else "note"
         if target.is_file():
             page = parse_page(_decode(target.read_bytes()))
             if revision(page) != a.get("revision") or len(page.timeline) != 1:
-                raise UndoError("the note %s has changed since the merge created it, so nothing was changed" % a["page"])
+                raise UndoError("the %s %s has changed since the merge created it, so nothing was changed" % (made, a["page"]))
             target.unlink()
-        what = "removed the note %s" % a["page"]
+        what = "removed the %s %s" % (made, a["page"])
     else:
         what = "left %s as it is (an earlier finding had already created it)" % a["page"]
     os.rename(archived, back)

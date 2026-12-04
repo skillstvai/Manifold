@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+
+# Foyer's operational state for this repo: hook logs, spooled prompts,
+# room locks, test baselines, and the file ledger when that backend is
+# chosen. Machine-local and never committed.
+.foyer/state/
+wiki/rooms/

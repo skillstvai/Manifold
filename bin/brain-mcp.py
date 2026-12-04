@@ -18,6 +18,7 @@ from manifold_inbox import _decode, write_finding, pending_for, normalize_page_i
 import manifold_pages as _mp  # noqa: E402
 
 import manifold_config as _mc  # noqa: E402
+import manifold_declare as _md  # noqa: E402
 import manifold_trust as trust  # noqa: E402
 import manifold_links as links  # noqa: E402
 import manifold_mirror  # noqa: E402
@@ -43,6 +44,10 @@ def _t(name):
 
 STATE = _mc.state_dir(CFG)
 DB = STATE / "index.db"
+DECLARED_TYPES = list(_md.declared(CFG).types)      # the page types this instance's config declares
+TYPE_FILTER = ("Optional page type. Built in: customer, engagement, person, pattern, document, note, "
+               "claude-code-session, inbox-finding. Declared in the config: %s."
+               % (", ".join(DECLARED_TYPES) or "none"))
 TZ = _mc.tz(CFG)
 TZ_SUFFIX = _mc.tz_suffix(CFG)
 
@@ -398,7 +403,7 @@ TOOLS = {
         "inputSchema": {"type": "object", "properties": {
             "query": {"type": "string", "description": "Plain words, for example 'Contoso discovery decisions'"},
             "customer": {"type": "string", "description": "Optional customer folder name, for example 'Contoso Ltd' or '_general'"},
-            "type": {"type": "string", "description": "Optional page type: customer, engagement, person, pattern, offering, problem, document, note, claude-code-session, or inbox-finding"},
+            "type": {"type": "string", "description": TYPE_FILTER},
             "limit": {"type": "integer", "description": "Max results, default 8"},
             "include_private": {"type": "boolean", "description": _t("mcp_search_private")}}, "required": ["query"]},
         "annotations": {"readOnlyHint": True}}),
@@ -412,7 +417,7 @@ TOOLS = {
             "text": {"type": "string"}, "title": {"type": "string"},
             "customer": {"type": "string", "description": "Customer folder name, or omit for _general"},
             "source": {"type": "string", "description": "Where this came from, for the citation"},
-            "page": {"type": "string", "description": "Page the finding belongs to, for example customers/Contoso Ltd/customer.md; omit for a new page"},
+            "page": {"type": "string", "description": "Page the finding belongs to, for example customers/Contoso Ltd/customer.md; omit for a new note. A page id inside a curated declared type's folder that does not exist yet is created by the merge, titled from the finding"},
             "level": {"type": "string", "enum": ["unverified", "external lead"],
                       "description": "external lead when it came from Work IQ or another outside source and was not checked against a page; default unverified"},
             "based_on": {"type": "string", "description": "The revision get showed for the page, so the merge can tell if the page changed since"},

@@ -1,6 +1,6 @@
 """Manifold nightly merge: fold inbox findings into pages, archive them, list what is held.
 
-Mechanical and ungated: no AI calls, never reads sensitivity tags, never holds a finding for its topic.
+Mechanical and ungated: no AI calls, and never holds a finding for its topic.
 """
 from __future__ import annotations
 
@@ -74,7 +74,59 @@ def _path_customer(page_id: str) -> str | None:
     return None
 
 
-def classify(path: Path, root: Path, known: set[str]) -> Finding | Held:
+def curated_home(page_id: str, types: dict | None) -> str | None:
+    """The curated declared type whose folder holds this page id, or None. A general type's pages are
+    <folder>/<name>.md; a customer-scoped type's are customers/<customer>/<folder>/<name>.md."""
+    parts = page_id.split("/")
+    for name, t in (types or {}).items():
+        if t.get("kind") != "curated":
+            continue
+        if t.get("scope") == "customer":
+            if len(parts) == 4 and parts[0] == "customers" and parts[2].casefold() == t["folder"].casefold():
+                return name
+        elif len(parts) == 2 and parts[0].casefold() == t["folder"].casefold():
+            return name
+    return None
+
+
+def _as_stored(root: Path, map_path: Path | None, page: str, folder: str) -> str:
+    """A page id inside a curated declared folder, spelled the way Manifold stores it: the customer as its
+    folder (or the map) spells it, the folder as its declaration spells it, and the file as it is on disk when
+    a file of that name is there. A finding may spell any of the three in another letter case. On a filesystem
+    that tells Risks from risks (Linux, WSL), using the finding's spelling would make a second customer, a
+    second folder or a second page beside the first."""
+    parts = page.split("/")
+    head = ["customers", canonical_customer(root, map_path, parts[1]), folder] if len(parts) == 4 else [folder]
+    name = parts[-1]
+    home = Path(root).joinpath(*head)
+    if home.is_dir():
+        same = sorted(p.name for p in home.iterdir() if p.name.casefold() == name.casefold())
+        if same and name not in same:
+            name = same[0]
+    return "/".join(head + [name])
+
+
+def _new_curated(f: Finding, name: str, page: str, type_name: str, explicit: str, known: set[str]) -> Finding | Held:
+    """A finding for a page that is not there yet, inside a curated declared folder: it will create the page.
+    `page` is already spelled as stored (_as_stored), so the page is made under the customer and the folder
+    that are there, never beside them."""
+    parts = page.split("/")
+    stem = parts[-1][:-3]
+    if safe_segment(stem) != stem:
+        return Held(name, f"malformed: bad page name: {_one_line(parts[-1], 80)}")
+    if f.based_on:
+        return Held(name, f"target page does not exist: {page} (based_on names a revision, and there is no page yet)")
+    home = parts[1] if parts[0] == "customers" else GENERAL
+    if home != GENERAL and home.casefold() not in known:
+        return Held(name, f"unknown customer: {home}")
+    cust = explicit or home
+    if cust.casefold() != home.casefold() and not f.cross_customer:
+        return Held(name, f"customer mismatch: finding {cust}, page {home}")
+    return replace(f, page=page, customer=cust, creates=type_name)
+
+
+def classify(path: Path, root: Path, known: set[str], types: dict | None = None,
+             map_path: Path | None = None) -> Finding | Held:
     path, root = Path(path), Path(root)
     name = path.name
     try:
@@ -105,11 +157,16 @@ def classify(path: Path, root: Path, known: set[str]) -> Finding | Held:
             return Held(name, f"unknown customer: {cust}")
         return replace(f, page=page, customer=cust)
 
-    if not page.startswith(MERGEABLE_ROOTS):
+    home = curated_home(page, types)
+    if not page.startswith(MERGEABLE_ROOTS) and home is None:
         return Held(name, f"not a mergeable area: {page}")
+    if home is not None:
+        page = _as_stored(root, map_path, page, types[home]["folder"])
     target = root / page
     if not target.is_file():
-        return Held(name, f"target page does not exist: {page}")
+        if home is None:
+            return Held(name, f"target page does not exist: {page}")
+        return _new_curated(f, name, page, home, explicit, known)
     cust = explicit or _path_customer(page) or GENERAL
     try:
         tpage = parse_page(_decode(target.read_bytes()))
@@ -141,10 +198,10 @@ NOTE_STEM_MAX = 70
 class MergeAction:
     finding: str             # the inbox file's name
     page: str                # the page id it went to
-    kind: str                # "timeline", "duplicate" (the line was already on the page) or "note"
+    kind: str                # "timeline", "duplicate" (the line was already on the page), "note" or "page"
     entry: str = ""          # timeline: the line that was added; duplicate: the line that was already there
-    created: bool = False    # note: this run created the page
-    revision: str = ""       # note: the page's revision as created
+    created: bool = False    # note, page: this run created the page
+    revision: str = ""       # note, page: the page's revision as created
     archived_as: str = ""    # the file's name inside inbox/_archive
     undone: bool = False
 
@@ -200,9 +257,9 @@ def _archive(root: Path, path: Path) -> Path:
     return dest
 
 
-def _note_page(f: Finding, when: datetime, customer: str) -> Page:
+def _note_page(f: Finding, when: datetime, customer: str, page_type: str = "note") -> Page:
     title = _one_line(f.title) or "Note"
-    return Page(fm={"type": "note", "status": f.status if f.status == "external lead" else "unverified", "customer": customer,
+    return Page(fm={"type": page_type, "status": f.status if f.status == "external lead" else "unverified", "customer": customer,
                     "last_active": when.strftime("%Y-%m-%d %H:%M") + tz_suffix(), "redactions": 0},
                 title=title, truth=(f.text or "").strip("\n") or title,
                 timeline=[timeline_entry(when, "created", _source(f, Path(f.path).name))])
@@ -266,9 +323,11 @@ def prune_snapshots(state_dir, days: int, now: datetime) -> int:
 
 
 def merge_inbox(root: Path, *, map_path: Path | None = None, dry_run: bool = False, state_dir: Path | None = None,
-                snapshot_days: int = 14, now: datetime | None = None) -> MergeReport:
+                snapshot_days: int = 14, now: datetime | None = None, types: dict | None = None) -> MergeReport:
     """Fold the inbox into the pages. With state_dir, also keep each touched page as it was and a journal of what
-    was done (<state_dir>/snapshots/<run>/), so manifold_undo.py can take a merge back."""
+    was done (<state_dir>/snapshots/<run>/), so manifold_undo.py can take a merge back. `types` is the declared
+    types (manifold_declare.declared(cfg).types): findings for a curated declared folder merge, and one for a
+    page that is not there yet creates it."""
     root = Path(root)
     rep = MergeReport()
     inbox = root / "inbox"
@@ -289,6 +348,7 @@ def merge_inbox(root: Path, *, map_path: Path | None = None, dry_run: bool = Fal
     still_undone: dict = {}
 
     by_page: dict[str, list] = {}
+    new_ids: dict[str, str] = {}          # a page this run will create: its id casefolded -> the id as first spelled
     notes: list = []
     for p in files:                       # classify everything before any write
         mark = undone.get(p.name)
@@ -302,7 +362,7 @@ def merge_inbox(root: Path, *, map_path: Path | None = None, dry_run: bool = Fal
                 rep.held.append(Held(p.name, "undone on %s: edit the file to fix it, or delete it; unchanged, it stays held"
                                      % mark.get("on", "an earlier day")))
                 continue
-        r = classify(p, root, known)
+        r = classify(p, root, known, types, map_path)
         if isinstance(r, Held):
             rep.held.append(r)
             continue
@@ -312,8 +372,9 @@ def merge_inbox(root: Path, *, map_path: Path | None = None, dry_run: bool = Fal
             continue
         if r.page == "new":
             notes.append((p, r, when))
-        else:
-            by_page.setdefault(r.page, []).append((p, r, when))
+        else:                             # two findings may spell one new page's name in two letter cases
+            key = new_ids.setdefault(r.page.casefold(), r.page) if r.creates else r.page
+            by_page.setdefault(key, []).append((p, r, when))
     if state_dir and not dry_run and still_undone != undone:
         save_undone(state_dir, still_undone)
 
@@ -322,24 +383,38 @@ def merge_inbox(root: Path, *, map_path: Path | None = None, dry_run: bool = Fal
     for page_id, items in by_page.items():
         target = root / page_id
         entries = []
+        made = None                       # the inbox file whose finding created this page, when one did
         try:
-            old = _decode(target.read_bytes())
-            page = parse_page(old)
-            for p, f, when in items:      # oldest first; add_timeline puts each on top
+            if target.is_file():
+                old = _decode(target.read_bytes())
+                page = parse_page(old)
+            else:                         # a new page in a curated declared folder, from the first finding in inbox file-name order
+                old = None
+                made, f0, when0 = items[0]
+                if not f0.creates:        # a built-in or existing page that is gone now; the finding stays in the inbox
+                    raise FileNotFoundError(page_id)
+                parts = page_id.split("/")
+                cust = canonical_customer(root, map_path, parts[1]) if parts[0] == "customers" else GENERAL
+                page = _note_page(f0, when0, cust, f0.creates)
+            for p, f, when in items[1:] if made else items:      # oldest first; add_timeline puts each on top
                 text = _one_line(f.text) or _one_line(f.title)
                 entry = redact_text(timeline_entry(when, text, _source(f, p.name)))
                 dup = entry in page.timeline      # add_timeline adds nothing then, so undo must take nothing off
                 page = add_timeline(page, entry)
                 entries.append((p, entry, dup))
             new = render_page(page)
-            if not dry_run and new != old.replace("\r\n", "\n"):
-                if journal:
+            if not dry_run and (old is None or new != old.replace("\r\n", "\n")):
+                if journal and old is not None:
                     _atomic_write(journal / "pages" / page_id, old)      # the page as it was
                 _atomic_write(target, new)
         except Exception as e:
             rep.errors.append(f"{page_id}: {type(e).__name__}: {e}")
             continue
         done += [p for p, _, _ in items]
+        if made:
+            actions[made.name] = MergeAction(finding=made.name, page=page_id, kind="page", created=True,
+                                             revision=revision(parse_page(new)))
+            rep.new_pages.append(page_id)
         for p, entry, dup in entries:
             actions[p.name] = MergeAction(finding=p.name, page=page_id, kind="duplicate" if dup else "timeline",
                                           entry=entry)
